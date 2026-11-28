@@ -12,6 +12,19 @@ const { startExpirationScheduler } = require("./utils/expireReservations");
 
 const app = express();
 
+// پشت پروکسی معکوس (nginx و مشابه آن) بدون این تنظیم، req.ip آدرسِ خودِ
+// پروکسی می‌شود و همه کاربران در یک سطل محدودسازی نرخ می‌افتند.
+// TRUST_PROXY را در استقرار پشت پروکسی روی true یا تعداد هاپ‌ها تنظیم کنید.
+const trustProxy = process.env.TRUST_PROXY;
+
+if (trustProxy) {
+  const asNumber = Number(trustProxy);
+  app.set(
+    "trust proxy",
+    Number.isNaN(asNumber) ? trustProxy === "true" : asNumber,
+  );
+}
+
 // در توسعه هر مبدأ مجاز است؛ در پروداکشن با CORS_ORIGIN محدود کنید
 const corsOrigin = process.env.CORS_ORIGIN;
 

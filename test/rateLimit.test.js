@@ -177,6 +177,126 @@ test("POST /auth/login پس از تلاش‌های زیاد 429 می‌دهد", 
   assert.equal(lastStatus, 429, "تلاش ششم باید مسدود می‌شد");
 });
 
+test("پشت NAT مشترک، تلاش‌های ناموفق یک کاربر دیگری را قفل نمی‌کند", (t) => {
+  const limiter = createLoginLimiter({ max: 2, windowMs: 60_000 });
+  t.after(() => limiter.stop());
+
+  const makeRes = () => ({
+    statusCode: 200,
+    headers: {},
+    set() {
+      return this;
+    },
+    status(c) {
+      this.statusCode = c;
+      return this;
+    },
+    json(b) {
+      this.body = b;
+      return this;
+    },
+  });
+
+  const attempt = (username) => {
+    const req = { ip: "10.0.0.1", body: { username } };
+    const res = makeRes();
+    let nextCalled = false;
+    limiter(req, res, () => {
+      nextCalled = true;
+    });
+    if (nextCalled) {
+      res.statusCode = 401;
+      res.json({ success: false });
+    }
+    return nextCalled;
+  };
+
+  // دو تلاش ناموفق برای alice (آستانه = ۲)
+  assert.equal(attempt("alice"), true);
+  assert.equal(attempt("alice"), true);
+  // تلاش سوم alice مسدود می‌شود
+  assert.equal(attempt("alice"), false, "alice باید قفل می‌شد");
+
+  // ولی bob از همان IP همچنان می‌تواند تلاش کند
+  assert.equal(attempt("bob"), true, "bob نباید به‌خاطر alice قفل شود");
+});
+
+test("brute-force روی یک حساب از یک IP همچنان مسدود می‌شود", (t) => {
+  const limiter = createLoginLimiter({ max: 3, windowMs: 60_000 });
+  t.after(() => limiter.stop());
+
+  const makeRes = () => ({
+    statusCode: 200,
+    headers: {},
+    set() {
+      return this;
+    },
+    status(c) {
+      this.statusCode = c;
+      return this;
+    },
+    json(b) {
+      this.body = b;
+      return this;
+    },
+  });
+
+  const attempt = () => {
+    const req = { ip: "1.2.3.4", body: { username: "ADMIN" } };
+    const res = makeRes();
+    let nextCalled = false;
+    limiter(req, res, () => {
+      nextCalled = true;
+    });
+    if (nextCalled) {
+      res.statusCode = 401;
+      res.json({ success: false });
+    }
+    return nextCalled;
+  };
+
+  for (let i = 0; i < 3; i += 1) assert.equal(attempt(), true);
+  assert.equal(attempt(), false, "تلاش چهارم باید مسدود شود");
+});
+
+test("نام کاربری با تفاوت بزرگی/کوچکی حروف یکسان شمرده می‌شود", (t) => {
+  const limiter = createLoginLimiter({ max: 1, windowMs: 60_000 });
+  t.after(() => limiter.stop());
+
+  const makeRes = () => ({
+    statusCode: 200,
+    headers: {},
+    set() {
+      return this;
+    },
+    status(c) {
+      this.statusCode = c;
+      return this;
+    },
+    json() {
+      return this;
+    },
+  });
+
+  const attempt = (username) => {
+    const req = { ip: "1.1.1.1", body: { username } };
+    const res = makeRes();
+    let nextCalled = false;
+    limiter(req, res, () => {
+      nextCalled = true;
+    });
+    if (nextCalled) {
+      res.statusCode = 401;
+      res.json({});
+    }
+    return nextCalled;
+  };
+
+  assert.equal(attempt("Admin"), true);
+  assert.equal(attempt("admin"), false, "باید همان حساب شمرده شود");
+  assert.equal(attempt("ADMIN"), false);
+});
+
 test("pruneExpired رکوردهای منقضی را پاک می‌کند", async (t) => {
   const limiter = createLoginLimiter({ max: 2, windowMs: 20 });
   t.after(() => limiter.stop());

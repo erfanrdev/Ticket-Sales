@@ -12,8 +12,15 @@ const createLoginLimiter = ({
   /** @type {Map<string, { count: number, resetAt: number }>} */
   const hits = new Map();
 
-  const clientKey = (req) =>
-    req.ip || req.socket?.remoteAddress || "unknown";
+  // کلید = IP + نام کاربری.
+  // اگر فقط IP بود، پشت یک NAT مشترک ۵ تلاش ناموفقِ یک نفر، ورود را برای
+  // همه‌ی آن شبکه می‌بست. با افزودن نام کاربری، هر حساب به‌طور مستقل
+  // محافظت می‌شود و brute-force روی یک حساب همچنان مسدود می‌ماند.
+  const clientKey = (req) => {
+    const ip = req.ip || req.socket?.remoteAddress || "unknown";
+    const username = String(req.body?.username ?? "").trim().toLowerCase();
+    return username ? `${ip}|${username}` : ip;
+  };
 
   const pruneExpired = (now = Date.now()) => {
     for (const [key, entry] of hits) {
