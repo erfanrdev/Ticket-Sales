@@ -1,139 +1,150 @@
-# بلیط‌بان — فرانت‌اند خرید بلیط اتوبوس
+# Ticketban — Bus Ticket Sales Frontend
 
-فرانت‌اند React (Vite) برای بک‌اند موجود در ریشه‌ی ریپو (Express + MongoDB).
+A React (Vite) frontend for the Express + MongoDB backend in the repository root.
 
-## اجرا
+## Running the app
 
 ```bash
-# ترمینال ۱ — بک‌اند (نیاز به MongoDB با replicaSet دارد)
+# Terminal 1 — backend (requires MongoDB with a replicaSet)
 npm install
-npm start            # روی پورت 3000
+npm start            # port 3000
 
-# ترمینال ۲ — فرانت‌اند
+# Terminal 2 — frontend
 cd frontend
 npm install
-npm run dev          # روی پورت 5173
+npm run dev          # port 5173
 ```
 
-در حالت dev، درخواست‌های API توسط پروکسی Vite به پورت ۳۰۰۰ ارسال می‌شوند:
-`/trips`، `/auth` و مسیرهای API مدیریت (`/admin/trips`، `/admin/add`).
-صفحه‌ی `/admin` در فرانت پروکسی نمی‌شود و مستقیماً همان داشبورد SPA است.
+In dev mode, API requests are proxied by Vite to port 3000: `/trips`, `/auth`
+and the admin API paths (`/admin/trips`, `/admin/add`). The frontend `/admin`
+page is *not* proxied — it is the SPA dashboard route itself.
 
-برای استقرار، متغیر `VITE_API_BASE_URL` را روی آدرس بک‌اند تنظیم کنید (مثلاً `https://api.example.com`).
+For deployment, set `VITE_API_BASE_URL` to the backend address
+(e.g. `https://api.example.com`).
 
-> **حالت نمایشی:** اگر بک‌اند در دسترس نباشد، فرانت به‌صورت خودکار داده‌های نمونه نشان می‌دهد
-> (بنر زرد بالای صفحه) تا کل فلو — جستجو، انتخاب صندلی، پرداخت، ورود مدیر و افزودن/حذف سفر —
-> بدون دیتابیس قابل تست باشد. ورود نمایشی با `admin` / `admin123`.
+> **Demo mode:** if the backend is unreachable, the frontend automatically shows
+> sample data (with a yellow banner at the top of the page) so the whole flow —
+> search, seat selection, payment, admin login and adding/deleting trips — can be
+> tested without a database. Demo login is `admin` / `admin123`.
 
-## تست
+## Tests
 
 ```bash
-npm test            # در ریشه ریپو: ۸۶ تست بک‌اند
-cd frontend && npm test   # ۲۰ تست فرانت
+npm test                    # from the repo root: 86 backend tests
+cd frontend && npm test     # 20 frontend tests
 ```
 
-تست‌ها با `node:test` نوشته شده‌اند و وابستگی جدیدی اضافه نمی‌کنند. تست‌های بک‌اند
-بدون MongoDB اجرا می‌شوند (مدل‌ها mock شده‌اند)، پس `npm test` همیشه در دسترس است.
+Tests use `node:test` and add no new dependencies. The backend tests run without
+MongoDB (models are mocked), so `npm test` is always available.
 
-## صفحات
+## Pages
 
-| مسیر | توضیح | دسترسی |
+| Route | Description | Access |
 |---|---|---|
-| `/` | جستجوی سفر (مبدا، مقصد، تاریخ شمسی) و لیست سفرها | عمومی |
-| `/trip/:tripId` | نقشه صندلی اتوبوس، فرم اطلاعات مسافران (۱ تا ۴ نفر) و پرداخت | عمومی |
-| `/payment-result` | نتیجه‌ی پرداخت + رسید بلیط بعد از بازگشت از درگاه زرین‌پال | عمومی |
-| `/login` | ورود مدیر | عمومی |
-| `/admin` | داشبورد مدیریت: آمار، لیست سفرها، افزودن و حذف سفر | فقط مدیر واردشده |
+| `/` | Trip search (origin, destination, Jalali date) and result list | Public |
+| `/trip/:tripId` | Bus seat map, passenger details form (1 to 4 passengers) and payment | Public |
+| `/payment-result` | Payment result and ticket receipt after returning from the Zarinpal gateway | Public |
+| `/login` | Admin login | Public |
+| `/admin` | Admin dashboard: statistics, trip list, add and delete trips | Authenticated admin only |
 
-## پنل مدیریت
+## Admin panel
 
-برای اینکه «یک نفر» بتواند سفر اضافه کند، احراز هویت JWT به بک‌اند اضافه شد:
+So that a single person can add trips, JWT authentication was added to the backend:
 
-| اندپوینت | توضیح | احراز هویت |
+| Endpoint | Description | Auth |
 |---|---|---|
-| `POST /auth/login` | ورود با `{ username, password }` و دریافت توکن JWT | — |
-| `GET /auth/me` | اعتبارسنجی توکن ذخیره‌شده در مرورگر | ✅ |
-| `GET /admin/trips` | همه‌ی سفرها با تعداد صندلی خالی/فروخته/قفل‌شده | ✅ |
-| `POST /admin/add` | ساخت سفر جدید | ✅ |
-| `DELETE /admin/trips/:id` | حذف سفر و رکوردهای مرتبط؛ با بلیط صادرشده فقط با `?force=true` | ✅ |
-| `GET /health` | بررسی سلامت سرویس و وضعیت اتصال دیتابیس | — |
+| `POST /auth/login` | Log in with `{ username, password }` and receive a JWT | — |
+| `GET /auth/me` | Validate the token stored in the browser | ✅ |
+| `GET /admin/trips` | All trips with available/sold/locked seat counts | ✅ |
+| `POST /admin/add` | Create a new trip | ✅ |
+| `DELETE /admin/trips/:id` | Delete a trip and related records; with issued tickets only via `?force=true` | ✅ |
+| `GET /health` | Service health and database connection status | — |
 
-توکن در هدر `Authorization: Bearer <token>` فرستاده می‌شود و در `localStorage`
-فرانت (کلید `ticketban_token`) ذخیره می‌شود. توکن ۷ روز اعتبار دارد.
+The token is sent in the `Authorization: Bearer <token>` header and stored in the
+frontend's `localStorage` under the key `ticketban_token`. Tokens are valid for 7 days.
 
-**مدیر پیش‌فرض:** اولین بار که بک‌اند بالا بیاید، به‌صورت خودکار یک مدیر ساخته می‌شود:
+**Default admin:** the first time the backend starts, an admin is created automatically:
 
 ```
 username: admin
 password: admin123
 ```
 
-در پروداکشن حتماً با متغیرهای محیطی تغییرشان دهید.
+In production, always change these via environment variables.
 
-### بدنه درخواست افزودن سفر
+### Add-trip request body
 
 ```jsonc
 {
-  "origin": "تهران",
-  "destination": "مشهد",
-  "busNumber": "ایران‌پیما ۴۵",
-  "busType": "VIP",                        // اختیاری: «VIP» یا «معمولی»
+  "origin": "تهران",                        // "Tehran"
+  "destination": "مشهد",                    // "Mashhad"
+  "busNumber": "ایران‌پیما ۴۵",              // "Iranpeyma 45"
+  "busType": "VIP",                        // optional: "VIP" or "معمولی" (standard)
   "price": 850000,
   "totalSeats": 25,
-  "departureShamsi": "1404/09/08 21:30"   // ساعت دیواری ایران
+  "departureShamsi": "1404/09/08 21:30"    // Iranian wall-clock time
 }
 ```
 
-`departureTime` به فرمت ISO8601 هم برای سازگاری با کلاینت‌های قدیمی پذیرفته می‌شود.
-**`departureShamsi` توصیه می‌شود**، چون سرور (نه مرورگر مدیر) آن را به منطقه زمانی
-ایران نسبت می‌دهد؛ در نتیجه ثبت سفر از خارج از ایران هم درست ذخیره می‌شود.
+`departureTime` in ISO8601 format is also accepted for backwards compatibility
+with older clients. **`departureShamsi` is preferred**, because the server (not
+the administrator's browser) resolves it against the Iranian timezone — so trips
+are stored correctly even when added from outside Iran.
 
-## متغیرهای محیطی بک‌اند
+## Backend environment variables
 
-| متغیر | پیش‌فرض | کاربرد |
+| Variable | Default | Purpose |
 |---|---|---|
-| `MONGO_URI` | `mongodb://localhost/trip?replicaSet=rs0` | اتصال به MongoDB (باید replicaSet باشد) |
-| `PORT` | `3000` | پورت بک‌اند |
-| `APP_TIMEZONE` | `Asia/Tehran` | مبنای تبدیل تاریخ شمسی و ساعت حرکت |
-| `JWT_SECRET` | `dev-secret-change-me` | امضای توکن مدیر — در پروداکشن الزاماً عوض شود |
-| `JWT_EXPIRES_IN` | `7d` | اعتبار توکن |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `admin123` | ساخت مدیر پیش‌فرض |
-| `ZARINPAL_MERCHANT_ID` | نمونه‌ی ۳۶ نویسه‌ای | شناسه پذیرنده زرین‌پال |
-| `ZARINPAL_SANDBOX` | `true` | `false` برای درگاه واقعی |
-| `PAYMENT_CALLBACK_URL` | `http://localhost:3000/trips/checkPayment` | آدرس بازگشت از زرین‌پال |
-| `CORS_ORIGIN` | همه مجاز | فهرست مبدأ‌های مجاز، جداشده با ویرگول |
+| `MONGO_URI` | `mongodb://localhost/trip?replicaSet=rs0` | MongoDB connection (must be a replicaSet) |
+| `PORT` | `3000` | Backend port |
+| `APP_TIMEZONE` | `Asia/Tehran` | Basis for Jalali date conversion and departure times |
+| `JWT_SECRET` | `dev-secret-change-me` | Admin token signing key — must be changed in production |
+| `JWT_EXPIRES_IN` | `7d` | Token lifetime |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `admin123` | Seeded default admin |
+| `ZARINPAL_MERCHANT_ID` | 36-character sample | Zarinpal merchant ID |
+| `ZARINPAL_SANDBOX` | `true` | Set to `false` for the live gateway |
+| `PAYMENT_CALLBACK_URL` | `http://localhost:3000/trips/checkPayment` | Zarinpal return URL |
+| `CORS_ORIGIN` | all allowed | Comma-separated list of allowed origins |
+| `LOGIN_RATE_MAX` | `5` | Max failed login attempts per window |
+| `LOGIN_RATE_WINDOW_MS` | `900000` | Rate-limit window length (15 minutes) |
+| `TRUST_PROXY` | unset | Set to `true` or a hop count behind a reverse proxy |
 
-## تنظیم درگاه پرداخت
+## Configuring the payment gateway
 
-بعد از پرداخت، زرین‌پال کاربر را به `CallbackURL` برمی‌گرداند. برای اینکه نتیجه در
-صفحه‌ی فرانت نمایش داده شود، بک‌اند را با این متغیر محیطی اجرا کنید:
+After payment, Zarinpal returns the user to the `CallbackURL`. For the result to
+be shown in the frontend page, run the backend with this environment variable:
 
 ```bash
 PAYMENT_CALLBACK_URL=http://localhost:5173/payment-result npm start
 ```
 
-برای پرداخت واقعی:
+For real payments:
 
 ```bash
-ZARINPAL_MERCHANT_ID='شناسه-۳۶-نویسه‌ای' ZARINPAL_SANDBOX=false npm start
+ZARINPAL_MERCHANT_ID='your-36-character-id' ZARINPAL_SANDBOX=false npm start
 ```
 
-## تغییرات بک‌اند (برای سازگاری با فرانت و رفع باگ)
+## Backend changes (for frontend compatibility and bug fixes)
 
-1. **CORS** به `app.js` اضافه شد تا مرورگر بتواند از پورت دیگر صدا بزند.
-2. متد رزرو (`POST /trips`) وقتی هدر `Accept: application/json` ارسال شود، به‌جای
-   ریدایرکت مستقیم، JSON شامل `paymentUrl` برمی‌گرداند تا SPA خودش کاربر را به
-   درگاه بفرستد. رفتار قبلی برای درخواست‌های معمولی حفظ شده است.
-3. ولیدیشن اشتباه روی `GET /trips/checkPayment` حذف شد (کال‌بک زرین‌پال بدنه ندارد
-   و همیشه 422 می‌گرفت).
-4. تایپی `http:http://` در `CallbackURL` اصلاح و از متغیر `PAYMENT_CALLBACK_URL` خوانده می‌شود.
-5. اسکریپت `start` به `package.json` بک‌اند اضافه شد.
-6. **احراز هویت JWT برای مدیریت:** مدل `Admin`، میدل‌ور `protect`، روتر `/auth` و
-   ساخت خودکار مدیر پیش‌فرض (`utils/seedAdmin.js`). همه‌ی روت‌های `/admin` محافظت‌شده‌اند.
-7. اندپوینت‌های `GET /admin/trips` و `DELETE /admin/trips/:id` اضافه شدند.
-8. پاسخ موفق `checkPayment` خلاصه‌ی سفر، صندلی‌ها، مبلغ و شماره خریدار را برمی‌گرداند
-   تا صفحه‌ی نتیجه، رسید کامل نمایش دهد.
-9. **منطق تاریخ/ساعت بازنویسی شد** (`utils/dateHelper.js`) تا بر پایه `Asia/Tehran`
-   کار کند؛ پیش‌تر ساعت حرکت به‌اندازه ۳:۳۰ جابه‌جا نمایش داده می‌شد و فیلتر جستجوی
-   تاریخ تا ساعت ۰۳:۲۹ روز بعد نشت می‌کرد.
-10. **هندلر خطای سراسری و ۴۰۴ JSON** اضافه شد؛ مسیر ناشناخته دیگر HTML برنمی‌گرداند.
+1. **CORS** was added to `app.js` so the browser can call the API from a
+   different port.
+2. The reservation method (`POST /trips`) now returns JSON containing
+   `paymentUrl` when the `Accept: application/json` header is sent, instead of
+   redirecting directly, so the SPA can send the user to the gateway itself. The
+   previous behaviour is preserved for ordinary requests.
+3. An incorrect validator on `GET /trips/checkPayment` was removed (the Zarinpal
+   callback has no body and always received a 422).
+4. The `http:http://` typo in `CallbackURL` was fixed and the value is now read
+   from `PAYMENT_CALLBACK_URL`.
+5. A `start` script was added to the backend's `package.json`.
+6. **JWT authentication for the admin area:** the `Admin` model, the `protect`
+   middleware, the `/auth` router and automatic seeding of a default admin
+   (`utils/seedAdmin.js`). All `/admin` routes are protected.
+7. The `GET /admin/trips` and `DELETE /admin/trips/:id` endpoints were added.
+8. The successful `checkPayment` response returns a trip summary, seats, amount
+   and buyer phone number so the result page can show a full receipt.
+9. **Date/time logic was rewritten** (`utils/dateHelper.js`) to work against
+   `Asia/Tehran`; previously departure times were displayed 3:30 hours off and
+   the date search filter leaked into the next day until 03:29.
+10. **A global error handler and JSON 404** were added; unknown paths no longer
+    return HTML.

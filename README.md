@@ -1,82 +1,87 @@
-# بلیط‌بان — سامانه فروش بلیط اتوبوس
+# Ticketban — Bus Ticket Sales System
 
-بک‌اند Express + MongoDB با فرانت‌اند React (Vite)، شامل فلو کامل خرید بلیط و
-پنل مدیریت سفرها با احراز هویت JWT. رابط کاربری فارسی و راست‌به‌چپ است.
+An Express + MongoDB backend with a React (Vite) frontend, covering the full
+ticket-purchase flow and an admin panel for managing trips, secured with JWT
+authentication. The user interface is Persian and right-to-left.
 
-## ساختار
+## Project layout
 
 ```
-app.js                       نقطه ورود بک‌اند (Express)
-controllers/                 منطق سفرها، پرداخت، مدیریت و احراز هویت
-routers/                     مسیرهای /trips ،/admin ،/auth
-models/                      Trip، Reservation، Ticket، Admin
-middleware/auth.js           محافظت از روت‌های مدیریت با JWT
-utils/                       تاریخ شمسی، ولیدیشن، زرین‌پال، انقضای رزرو
-test/                        تست‌های بک‌اند (node:test)
-frontend/                    اپلیکیشن React
-  src/pages/                 خانه، سفر، نتیجه پرداخت، ورود، داشبورد مدیریت
-  src/components/            فرم جستجو، نقشه صندلی، فرم مسافر، افزودن سفر
-  src/api/client.js          کلاینت API با fallback به حالت نمایشی
-  test/                      تست‌های فرانت
+app.js                       Backend entry point (Express)
+controllers/                 Trip, payment, admin and auth logic
+routers/                     /trips, /admin and /auth routes
+models/                      Trip, Reservation, Ticket, Admin
+middleware/auth.js           JWT protection for admin routes
+middleware/rateLimit.js      Brute-force protection for login
+utils/                       Jalali dates, validation, Zarinpal, reservation expiry
+test/                        Backend tests (node:test)
+frontend/                    React application
+  src/pages/                 Home, trip, payment result, login, admin dashboard
+  src/components/            Search form, seat map, passenger form, add-trip form
+  src/api/client.js          API client with demo-mode fallback
+  test/                      Frontend tests
 ```
 
-## اجرا
+## Running the app
 
 ```bash
-# بک‌اند (نیاز به MongoDB با replicaSet)
+# Backend (requires MongoDB with a replicaSet)
 npm install
-npm start                     # پورت 3000
+npm start                     # port 3000
 
-# فرانت‌اند
-cd frontend && npm install && npm run dev    # پورت 5173
+# Frontend
+cd frontend && npm install && npm run dev    # port 5173
 ```
 
-> بک‌اند برای تراکنش‌های رزرو به **replicaSet** نیاز دارد:
-> `mongodb://localhost/trip?replicaSet=rs0`
+> The backend requires a **replicaSet** because reservations use multi-document
+> transactions: `mongodb://localhost/trip?replicaSet=rs0`
 
-## تست
+## Tests
 
 ```bash
-npm test                      # ۸۶ تست بک‌اند
-cd frontend && npm test       # ۲۰ تست فرانت
+npm test                      # 86 backend tests
+cd frontend && npm test       # 20 frontend tests
 ```
 
-تست‌ها با `node:test` نوشته شده‌اند و **بدون MongoDB** اجرا می‌شوند (مدل‌ها mock
-شده‌اند)، پس در هر محیطی قابل اجرا هستند. پوشش شامل منطق تاریخ شمسی، ولیدیتورها،
-میدل‌ور احراز هویت، محافظت از روت‌های مدیریت، فلو رزرو صندلی و فلو تأیید پرداخت است.
+Tests are written with `node:test` and run **without MongoDB** (models are
+mocked), so they work in any environment. Coverage includes Jalali date logic,
+validators, the auth middleware, admin route protection, the seat reservation
+flow and the payment verification flow.
 
-دو تست کلیدی مستقیماً باگ‌های بحرانی اصلاح‌شده را نگهبانی می‌کنند و به‌گونه‌ای
-نوشته شده‌اند که با احیای باگ، قرمز شوند:
+Two key tests directly guard the critical bugs that were fixed, and are written
+so that reintroducing the bug makes them fail:
 
-- پرداخت ناموفق در درگاه نباید بلیط صادر کند (`test/checkPayment.test.js`)
-- ارسال پاسخ HTTP بیرون از تراکنش؛ تابع تراکنش دو بار اجرا می‌شود ولی درگاه
-  باید دقیقاً یک‌بار صدا زده شود (`test/reservation.test.js`)
+- A failed gateway payment must not issue tickets (`test/checkPayment.test.js`)
+- The HTTP response is sent outside the transaction; the transaction function
+  runs twice, yet the gateway must be called exactly once
+  (`test/reservation.test.js`)
 
-## حالت نمایشی
+## Demo mode
 
-اگر بک‌اند در دسترس نباشد، فرانت به‌صورت خودکار با داده‌های نمونه کار می‌کند تا کل
-فلو قابل تست باشد: جستجو، انتخاب صندلی، رزرو، پرداخت شبیه‌سازی‌شده، ورود مدیر و
-افزودن/حذف سفر. ورود نمایشی با `admin` / `admin123`.
+If the backend is unreachable, the frontend automatically falls back to sample
+data so the whole flow stays testable: search, seat selection, reservation,
+simulated payment, admin login and adding/deleting trips. Demo login is
+`admin` / `admin123`.
 
-## متغیرهای محیطی
+## Environment variables
 
-| متغیر | پیش‌فرض | کاربرد |
+| Variable | Default | Purpose |
 |---|---|---|
-| `MONGO_URI` | `mongodb://localhost/trip?replicaSet=rs0` | اتصال به دیتابیس |
-| `PORT` | `3000` | پورت بک‌اند |
-| `APP_TIMEZONE` | `Asia/Tehran` | مبنای تاریخ شمسی و ساعت حرکت |
-| `JWT_SECRET` | `dev-secret-change-me` | امضای توکن — در پروداکشن عوض شود |
-| `JWT_EXPIRES_IN` | `7d` | اعتبار توکن |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `admin123` | مدیر پیش‌فرض |
-| `ZARINPAL_MERCHANT_ID` | نمونه | شناسه پذیرنده زرین‌پال |
-| `ZARINPAL_SANDBOX` | `true` | `false` برای درگاه واقعی |
-| `PAYMENT_CALLBACK_URL` | `http://localhost:3000/trips/checkPayment` | بازگشت از درگاه |
-| `CORS_ORIGIN` | همه مجاز | مبدأ‌های مجاز، جداشده با ویرگول |
-| `LOGIN_RATE_MAX` | `5` | حداکثر تلاش ناموفق ورود در هر پنجره |
-| `LOGIN_RATE_WINDOW_MS` | `900000` | طول پنجره محدودسازی (۱۵ دقیقه) |
-| `TRUST_PROXY` | تنظیم‌نشده | پشت پروکسی معکوس `true` یا تعداد هاپ‌ها |
+| `MONGO_URI` | `mongodb://localhost/trip?replicaSet=rs0` | Database connection |
+| `PORT` | `3000` | Backend port |
+| `APP_TIMEZONE` | `Asia/Tehran` | Basis for Jalali dates and departure times |
+| `JWT_SECRET` | `dev-secret-change-me` | Token signing key — change in production |
+| `JWT_EXPIRES_IN` | `7d` | Token lifetime |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `admin123` | Seeded default admin |
+| `ZARINPAL_MERCHANT_ID` | sample value | Zarinpal merchant ID |
+| `ZARINPAL_SANDBOX` | `true` | Set to `false` for the live gateway |
+| `PAYMENT_CALLBACK_URL` | `http://localhost:3000/trips/checkPayment` | Gateway return URL |
+| `CORS_ORIGIN` | all allowed | Allowed origins, comma-separated |
+| `LOGIN_RATE_MAX` | `5` | Max failed login attempts per window |
+| `LOGIN_RATE_WINDOW_MS` | `900000` | Rate-limit window length (15 minutes) |
+| `TRUST_PROXY` | unset | Set to `true` or a hop count behind a reverse proxy |
 
-برای اتصال فرانت به درگاه پرداخت:
+To make the gateway return to the frontend after payment:
 
 ```bash
 PAYMENT_CALLBACK_URL=http://localhost:5173/payment-result npm start
@@ -84,50 +89,52 @@ PAYMENT_CALLBACK_URL=http://localhost:5173/payment-result npm start
 
 ## API
 
-| متد | مسیر | توضیح | احراز هویت |
+| Method | Path | Description | Auth |
 |---|---|---|---|
-| `GET` | `/trips?origin=&destination=&date=` | جستجوی سفر (تاریخ شمسی `1404/09/08`) | — |
-| `POST` | `/trips?tripId=<id>` | رزرو صندلی و دریافت لینک پرداخت | — |
-| `GET` | `/trips/checkPayment?Authority=&Status=` | تأیید پرداخت و صدور بلیط | — |
-| `POST` | `/auth/login` | ورود مدیر و دریافت JWT | — |
-| `GET` | `/auth/me` | اعتبارسنجی توکن جاری و دریافت اطلاعات مدیر | ✅ |
-| `GET` | `/admin/trips` | همه سفرها با آمار صندلی | ✅ |
-| `POST` | `/admin/add` | افزودن سفر | ✅ |
-| `DELETE` | `/admin/trips/:id` | حذف سفر و رکوردهای مرتبط (اگر بلیط صادرشده داشته باشد، بدون `?force=true` با 409 رد می‌شود) | ✅ |
-| `GET` | `/health` | سلامت سرویس | — |
+| `GET` | `/trips?origin=&destination=&date=` | Search trips (Jalali date, e.g. `1404/09/08`) | — |
+| `POST` | `/trips?tripId=<id>` | Reserve seats and get the payment URL | — |
+| `GET` | `/trips/checkPayment?Authority=&Status=` | Verify payment and issue tickets | — |
+| `POST` | `/auth/login` | Admin login, returns a JWT | — |
+| `GET` | `/auth/me` | Validate the current token and return admin info | ✅ |
+| `GET` | `/admin/trips` | All trips with seat statistics | ✅ |
+| `POST` | `/admin/add` | Create a trip | ✅ |
+| `DELETE` | `/admin/trips/:id` | Delete a trip and related records. If it has issued tickets, this is rejected with 409 unless `?force=true` is passed | ✅ |
+| `GET` | `/health` | Service health and database status | — |
 
-قوانین کسب‌وکار: حداکثر ۴ مسافر در هر رزرو، شماره صندلی تکراری رد می‌شود،
-صندلی‌ها در وضعیت `available → locked → booked` جابه‌جا می‌شوند و رزرو پرداخت‌نشده
-پس از ۱۰ دقیقه منقضی و صندلی‌ها آزاد می‌شوند.
+Business rules: at most 4 passengers per reservation, duplicate seat numbers are
+rejected, seats move through `available → locked → booked`, and an unpaid
+reservation expires after 10 minutes, releasing its seats.
 
-## منطقه زمانی و تاریخ شمسی
+## Timezone and Jalali dates
 
-همه‌ی تاریخ‌ها در دیتابیس به‌صورت لحظه‌ی واقعی UTC ذخیره می‌شوند و نمایش آن‌ها بر
-پایه‌ی `APP_TIMEZONE` (پیش‌فرض `Asia/Tehran`) است. فرانت هنگام افزودن سفر به‌جای
-تکیه بر منطقه زمانی مرورگر، ساعت دیواری ایران را در `departureShamsi` می‌فرستد و
-سرور آن را تبدیل می‌کند؛ بنابراین نتیجه به مکان جغرافیایی مدیر وابسته نیست.
+All dates are stored in the database as real UTC instants and rendered according
+to `APP_TIMEZONE` (default `Asia/Tehran`). When adding a trip, the frontend sends
+the intended Iranian wall-clock time in `departureShamsi` rather than relying on
+the browser's timezone, and the server performs the conversion — so the result
+does not depend on where the administrator happens to be.
 
-## نکات امنیتی
+## Security notes
 
-- رمز عبور مدیر با bcrypt هش می‌شود و هرگز به‌صورت خام ذخیره نمی‌گردد.
-- در ورود ناموفق، یک مقایسه‌ی bcrypt با هش ساختگی انجام می‌شود تا زمان پاسخ
-  وجود یا عدم وجود نام کاربری را لو ندهد.
-- کلید JWT در یک نقطه (`utils/jwtConfig.js`) تعریف شده تا صدور و اعتبارسنجی
-  توکن از هم واگرا نشوند.
-- ورودی کاربر پیش از قرار گرفتن در `$regex` فرار (escape) می‌شود.
-- فیلدهای ارسالی مسافر پیش از ذخیره پاک‌سازی می‌شوند (جلوگیری از mass assignment).
-- تلاش‌های ناموفق ورود محدود می‌شوند (`middleware/rateLimit.js`) تا از brute-force
-  جلوگیری شود؛ پس از ۵ تلاش ناموفق، پاسخ 429 با هدر `Retry-After` برگردانده می‌شود
-  و ورود موفق شمارنده را صفر می‌کند. کلید شمارش «IP + نام کاربری» است تا پشت یک
-  NAT مشترک، خطای یک نفر ورود بقیه را نبندد.
-- در پروداکشن حتماً `JWT_SECRET`، `ADMIN_PASSWORD` و `CORS_ORIGIN` را تنظیم کنید.
+- Admin passwords are hashed with bcrypt and never stored in plain text.
+- On a failed login, a bcrypt comparison against a dummy hash is still performed
+  so response timing does not reveal whether the username exists.
+- The JWT secret is defined in one place (`utils/jwtConfig.js`) so token issuing
+  and verification cannot drift apart.
+- User input is escaped before being placed in a `$regex` query.
+- Passenger fields are sanitised before being stored (prevents mass assignment).
+- Failed login attempts are rate limited (`middleware/rateLimit.js`) to prevent
+  brute-force attacks. After 5 failed attempts the response is 429 with a
+  `Retry-After` header, and a successful login resets the counter. The counter
+  key is "IP + username" so that one person's typos behind a shared NAT do not
+  lock everyone else out.
+- In production, always set `JWT_SECRET`, `ADMIN_PASSWORD` and `CORS_ORIGIN`.
 
-> **استقرار پشت پروکسی معکوس:** `TRUST_PROXY` را تنظیم کنید. بدون آن، `req.ip`
-> آدرسِ خودِ پروکسی است و همه‌ی کاربران در یک سطل محدودسازی می‌افتند؛ در نتیجه
-> چند تلاش ناموفق می‌تواند ورود را برای کل سامانه ببندد (DoS).
+> **Deploying behind a reverse proxy:** set `TRUST_PROXY`. Without it, `req.ip`
+> is the proxy's own address, so every user shares a single rate-limit bucket —
+> a few failed attempts could then lock out login for the entire system (DoS).
 
-> محدودساز نرخ در حافظه‌ی همان پروسه نگه داشته می‌شود. اگر بک‌اند را با چند
-> نمونه (multi-instance) اجرا می‌کنید، برای شمارش مشترک به یک ذخیره‌ساز مشترک
-> مثل Redis نیاز دارید.
+> The rate limiter keeps its counters in the memory of the current process. If
+> you run multiple backend instances, you need a shared store such as Redis for
+> the counting to be shared.
 
-مستندات تفصیلی فرانت‌اند در [`frontend/README.md`](frontend/README.md).
+Detailed frontend documentation is in [`frontend/README.md`](frontend/README.md).
