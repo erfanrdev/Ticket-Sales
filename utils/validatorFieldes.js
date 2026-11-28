@@ -1,4 +1,5 @@
 const { body, query } = require("express-validator");
+const { shamsiDateTimeToUtc } = require("./dateHelper");
 
 const isValidNationalCode = (code) => {
   if (!/^\d{10}$/.test(code)) return false;
@@ -93,20 +94,19 @@ exports.validateAddTrip = [
     .isFloat({ gt: 0 })
     .withMessage("قیمت باید عددی بزرگ‌تر از صفر باشد."),
 
-  body("departureTime")
-    .notEmpty()
-    .withMessage("تاریخ و ساعت حرکت الزامی است.")
-    .bail()
-    .isISO8601()
-    .withMessage("فرمت تاریخ و ساعت معتبر نیست.")
-    .bail()
-    .custom((value) => {
-      if (new Date(value) <= new Date()) {
-        throw new Error("زمان حرکت نمی‌تواند در گذشته باشد.");
-      }
+  // زمان حرکت را می‌توان به دو شکل فرستاد:
+  //   departureShamsi -> «1404/09/08 21:30» (ساعت دیواری ایران، توصیه‌شده)
+  //   departureTime   -> ISO8601 (سازگاری با کلاینت‌های قبلی)
+  // بررسی «الزامی بودن» و «گذشته نبودن» در کنترلر انجام می‌شود چون به هر دو فیلد وابسته است.
+  body("departureShamsi")
+    .optional({ values: "falsy" })
+    .custom((value) => shamsiDateTimeToUtc(value) !== null)
+    .withMessage("تاریخ و ساعت شمسی معتبر نیست. نمونه درست: 1404/09/08 21:30"),
 
-      return true;
-    }),
+  body("departureTime")
+    .optional({ values: "falsy" })
+    .isISO8601()
+    .withMessage("فرمت تاریخ و ساعت معتبر نیست."),
 
   body("totalSeats")
     .notEmpty()

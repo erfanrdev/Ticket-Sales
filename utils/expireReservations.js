@@ -4,85 +4,97 @@ const mongoose = require("mongoose");
 const Reservation = require("../models/reservation");
 const Trip = require("../models/trip");
 
+// اگر یک اجرا بیش از یک دقیقه طول بکشد، اجرای بعدی هم‌پوشانی نکند
+let isRunning = false;
+
 const expireReservations = async () => {
-  const now = new Date();
+  if (isRunning) return;
+  isRunning = true;
 
-  const reservations = await Reservation.find({
-    status: "PENDING",
-    expiresAt: { $lte: now },
-  }).select("_id");
+  try {
+    const now = new Date();
 
-  for (const item of reservations) {
-    const session = await mongoose.startSession();
+    const reservations = await Reservation.find({
+      status: "PENDING",
+      expiresAt: { $lte: now },
+    }).select("_id");
 
-    try {
-      await session.withTransaction(async () => {
-        const reservation = await Reservation.findOne({
-          _id: item._id,
-          status: "PENDING",
-          expiresAt: { $lte: new Date() },
-        }).session(session);
+    for (const item of reservations) {
+      const session = await mongoose.startSession();
 
-        if (!reservation) return;
+      try {
+        await session.withTransaction(async () => {
+          const reservation = await Reservation.findOne({
+            _id: item._id,
+            status: "PENDING",
+            expiresAt: { $lte: new Date() },
+          }).session(session);
 
-        const seatNumbers = reservation.seats.map((seat) => seat.seatNumber);
+          if (!reservation) return;
 
-        const trip = await Trip.findById(reservation.trip).session(session);
+          const seatNumbers = reservation.seats.map((seat) => seat.seatNumber);
 
-        if (!trip) {
-          throw new Error("TRIP_NOT_FOUND");
-        }
+          const trip = await Trip.findById(reservation.trip).session(session);
 
-        const allSeatsLocked = seatNumbers.every((seatNumber) =>
-          trip.seats.some(
-            (seat) =>
-              seat.seatNumber === seatNumber &&
-              seat.status === "locked" &&
-              seat.reservationId?.toString() === reservation._id.toString(),
-          ),
-        );
+          if (!trip) {
+            throw new Error("TRIP_NOT_FOUND");
+          }
 
-        if (!allSeatsLocked) {
-          throw new Error("RESERVATION_SEATS_MISMATCH");
-        }
+          const allSeatsLocked = seatNumbers.every((seatNumber) =>
+            trip.seats.some(
+              (seat) =>
+                seat.seatNumber === seatNumber &&
+                seat.status === "locked" &&
+                seat.reservationId?.toString() === reservation._id.toString(),
+            ),
+          );
 
-        const updatedTrip = await Trip.updateOne(
-          {
-            _id: reservation.trip,
-          },
-          {
-            $set: {
-              "seats.$[seat].status": "available",
-              "seats.$[seat].reservationId": null,
-            },
-          },
-          {
-            session,
-            arrayFilters: [
-              {
-                "seat.reservationId": reservation._id,
-                "seat.status": "locked",
+          if (!allSeatsLocked) {
+            throw new Error("RESERVATION_SEATS_MISMATCH");
+          }
+
+          await Trip.updateOne(
+            { _id: reservation.trip },
+            {
+              $set: {
+                "seats.$[seat].status": "available",
+                "seats.$[seat].reservationId": null,
               },
-            ],
-          },
-        );
+            },
+            {
+              session,
+              arrayFilters: [
+                {
+                  "seat.reservationId": reservation._id,
+                  "seat.status": "locked",
+                },
+              ],
+            },
+          );
 
-        console.log("Trip update result:", updatedTrip);
+          reservation.status = "EXPIRED";
+          reservation.expiresAt = null;
 
-        reservation.status = "EXPIRED";
-        reservation.expiresAt = null;
+          await reservation.save({ session });
+        });
 
-        await reservation.save({ session });
-      });
-      console.log(`✅ Reservation ${item._id} expired successfully`);
-    } catch (err) {
-      console.error(`Failed to expire reservation ${item._id}:`, err);
-    } finally {
-      await session.endSession();
+        console.log(`✅ Reservation ${item._id} expired successfully`);
+      } catch (err) {
+        console.error(`Failed to expire reservation ${item._id}:`, err.message);
+      } finally {
+        await session.endSession();
+      }
     }
+  } catch (error) {
+    console.error("خطا در اجرای زمان‌بندی انقضای رزروها:", error.message);
+  } finally {
+    isRunning = false;
   }
 };
 
-cron.schedule("* * * * *", expireReservations);
+// زمان‌بندی از اینجا جدا شده تا در تست‌ها تایمر فعال نماند
+const startExpirationScheduler = () => cron.schedule("* * * * *", expireReservations);
 
 module.exports = expireReservations;
+module.exports.expireReservations = expireReservations;
+module.exports.startExpirationScheduler = startExpirationScheduler;

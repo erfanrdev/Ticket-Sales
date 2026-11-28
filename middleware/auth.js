@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const { JWT_SECRET } = require("../utils/jwtConfig");
 
 // محافظت از روت‌های مدیریت: توکن JWT معتبر در هدر Authorization لازم است
 exports.protect = (req, res, next) => {
@@ -13,17 +14,24 @@ exports.protect = (req, res, next) => {
 
   const token = header.split(" ")[1];
 
-  try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET || "dev-secret-change-me",
-    );
-    req.admin = decoded;
-    next();
-  } catch {
+  if (!token) {
     return res.status(401).json({
       success: false,
-      message: "توکن نامعتبر است. لطفاً دوباره وارد شوید.",
+      message: "توکن ارسال نشده است.",
+    });
+  }
+
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    req.admin = decoded;
+    next();
+  } catch (error) {
+    return res.status(401).json({
+      success: false,
+      message:
+        error.name === "TokenExpiredError"
+          ? "نشست شما منقضی شده است. لطفاً دوباره وارد شوید."
+          : "توکن نامعتبر است. لطفاً دوباره وارد شوید.",
     });
   }
 };

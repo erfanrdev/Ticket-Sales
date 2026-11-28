@@ -1,5 +1,25 @@
 import { useState } from "react";
+import { toJalaali } from "jalaali-js";
 import { isValidShamsiDate } from "../utils/validation";
+
+// تاریخ شمسیِ امروز بر پایه ساعت ایران — placeholder ثابت به‌مرور غلط می‌شد
+const todayShamsi = () => {
+  const [gy, gm, gd] = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tehran",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hourCycle: "h23",
+  })
+    .format(new Date())
+    .split(", ")[0]
+    .split("-")
+    .map(Number);
+
+  const j = toJalaali(gy, gm, gd);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${j.jy}/${pad(j.jm)}/${pad(j.jd)}`;
+};
 
 export default function SearchForm({ onSearch, loading }) {
   const [origin, setOrigin] = useState("");
@@ -7,11 +27,14 @@ export default function SearchForm({ onSearch, loading }) {
   const [date, setDate] = useState("");
   const [error, setError] = useState("");
 
+  // هر بار رندر محاسبه نشود؛ تاریخ امروز در طول یک نشست ثابت است
+  const today = todayShamsi();
+
   const handleSubmit = (e) => {
     e.preventDefault();
     setError("");
     if (date && !isValidShamsiDate(date)) {
-      setError("فرمت تاریخ شمسی باید مثل 1404/09/07 باشد.");
+      setError(`فرمت تاریخ شمسی باید مثل ${today} باشد.`);
       return;
     }
     onSearch({ origin, destination, date });
@@ -43,10 +66,17 @@ export default function SearchForm({ onSearch, loading }) {
           <input
             type="text"
             dir="ltr"
-            placeholder="1404/09/07"
+            placeholder={today}
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => setDate(today)}
+          >
+            امروز
+          </button>
         </label>
         <button type="submit" className="btn btn-primary search-btn" disabled={loading}>
           {loading ? "در حال جستجو..." : "🔍 جستجو"}

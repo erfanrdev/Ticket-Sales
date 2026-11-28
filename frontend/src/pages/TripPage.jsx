@@ -19,13 +19,17 @@ export default function TripPage() {
   const [serverError, setServerError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  // سفر تازه را برمی‌گرداند تا فراخوان‌کننده بتواند بدون وابستگی به
+  // state (که در همان لحظه هنوز به‌روز نشده) تصمیم بگیرد.
   const loadTrip = useCallback(async () => {
     setLoadingTrip(true);
     try {
       const fresh = await getTripById(tripId);
       if (fresh) setTrip(fresh);
+      return fresh;
     } catch {
       // اگر رفرش ناموفق بود، همان داده قبلی را نگه می‌داریم
+      return null;
     } finally {
       setLoadingTrip(false);
     }
@@ -94,10 +98,23 @@ export default function TripPage() {
     } catch (err) {
       if (err.status === 409) {
         setServerError(`${err.message} لطفاً صندلی‌ها را دوباره بررسی کنید.`);
-        await loadTrip();
-        setSelectedSeats((prev) =>
-          prev.filter((n) => trip.seats.find((s) => s.seatNumber === n)?.status === "available"),
-        );
+        // از داده تازه استفاده می‌کنیم، نه state کهنه‌ی این closure
+        const fresh = await loadTrip();
+        const seatsNow = fresh?.seats || trip?.seats || [];
+        setSelectedSeats((prev) => {
+          const stillAvailable = prev.filter(
+            (n) => seatsNow.find((s) => s.seatNumber === n)?.status === "available",
+          );
+          // فرم مسافران صندلی‌های حذف‌شده هم پاک شود
+          setPassengers((p) => {
+            const next = { ...p };
+            prev.forEach((n) => {
+              if (!stillAvailable.includes(n)) delete next[n];
+            });
+            return next;
+          });
+          return stillAvailable;
+        });
       } else if (err.status === 422 && err.body?.errors) {
         setServerError(err.body.errors.map((e) => e.message).join(" | "));
       } else {

@@ -1,26 +1,54 @@
 import { useMemo, useState } from "react";
-import { jalaaliMonthLength, toGregorian } from "jalaali-js";
+import { jalaaliMonthLength, toJalaali } from "jalaali-js";
 import { addTrip } from "../api/client";
-import { toFaNumber } from "../utils/format";
+import { toFaDigits, toFaNumber } from "../utils/format";
 
 const MONTHS = [
   "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
   "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
 ];
 
-const currentJalaliYear = () => new Date().getFullYear() - 621;
+const pad = (n) => String(n).padStart(2, "0");
+
+// «اکنون» بر پایه ساعت دیواری ایران، نه منطقه زمانی مرورگر مدیر.
+// بدون این کار، ثبت سفر از خارج از ایران به‌اندازه اختلاف ساعت جابه‌جا می‌شد.
+const nowInTehran = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tehran",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  })
+    .format(new Date())
+    .split(", ");
+
+  const [gy, gm, gd] = parts[0].split("-").map(Number);
+  const j = toJalaali(gy, gm, gd);
+  return {
+    jy: j.jy,
+    jm: j.jm,
+    jd: j.jd,
+    time: (parts[1] || "00:00:00").slice(0, 5),
+  };
+};
 
 export default function AddTripForm({ onAdded }) {
+  const today = nowInTehran();
+
   const [form, setForm] = useState({
     origin: "",
     destination: "",
     busNumber: "",
     price: "",
     totalSeats: "25",
-    year: String(currentJalaliYear()),
-    month: "1",
-    day: "1",
-    time: "08:00",
+    year: String(today.jy),
+    month: String(today.jm),
+    day: String(today.jd),
+    time: "21:00",
   });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -59,18 +87,15 @@ export default function AddTripForm({ onAdded }) {
       return;
     }
 
-    // تبدیل تاریخ شمسی به میلادی برای بک‌اند (ISO8601)
-    let departureTime;
-    try {
-      const g = toGregorian(Number(form.year), Number(form.month), Number(form.day));
-      const [hh, mm] = form.time.split(":").map(Number);
-      departureTime = new Date(g.gy, g.gm - 1, g.gd, hh, mm).toISOString();
-    } catch {
-      setError("تاریخ شمسی واردشده معتبر نیست.");
-      return;
-    }
-    if (new Date(departureTime) <= new Date()) {
-      setError("زمان حرکت نمی‌تواند در گذشته باشد.");
+    // ساعت دیواری ایران به‌سرور فرستاده می‌شود تا تبدیل منطقه زمانی
+    // سمت بک‌اند انجام شود و به مکان مرورگر مدیر وابسته نباشد.
+    const departureShamsi = `${form.year}/${pad(Number(form.month))}/${pad(Number(form.day))} ${form.time}`;
+
+    const now = nowInTehran();
+    const nowStamp = `${now.jy}/${pad(now.jm)}/${pad(now.jd)} ${now.time}`;
+
+    if (departureShamsi <= nowStamp) {
+      setError("زمان حرکت نمی‌تواند در گذشته باشد (مبنای مقایسه: ساعت ایران).");
       return;
     }
 
@@ -82,7 +107,7 @@ export default function AddTripForm({ onAdded }) {
         busNumber: form.busNumber.trim(),
         price,
         totalSeats,
-        departureTime,
+        departureShamsi,
       });
       setSuccess(body.message || "سفر با موفقیت ساخته شد.");
       setForm((prev) => ({ ...prev, origin: "", destination: "", busNumber: "", price: "" }));
@@ -98,7 +123,7 @@ export default function AddTripForm({ onAdded }) {
     }
   };
 
-  const years = Array.from({ length: 5 }, (_, i) => currentJalaliYear() + i);
+  const years = Array.from({ length: 5 }, (_, i) => today.jy + i);
   // تعداد روزها بر اساس ماه شمسی (۳۱، ۳۰ یا ۲۹ برای اسفند)
   const days = useMemo(() => {
     const len = jalaaliMonthLength(Number(form.year), Number(form.month));
@@ -134,7 +159,8 @@ export default function AddTripForm({ onAdded }) {
         <span>تاریخ و ساعت حرکت (شمسی)</span>
         <div className="datetime-row">
           <select value={form.year} onChange={set("year")}>
-            {years.map((y) => <option key={y} value={y}>{toFaNumber(y)}</option>)}
+            {/* سال با toFaDigits تا جداکننده هزارگان نگیرد («۱٬۴۰۴» اشتباه است) */}
+            {years.map((y) => <option key={y} value={y}>{toFaDigits(y)}</option>)}
           </select>
           <select value={form.month} onChange={set("month")}>
             {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}

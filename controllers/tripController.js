@@ -1,14 +1,40 @@
-const { shamsiToMiladi, miladiToShamsi } = require("../utils/dateHelper");
-const { validationResult } = require("express-validator");
 const mongoose = require("mongoose");
+const { validationResult } = require("express-validator");
+
 const Reservation = require("../models/reservation");
 const Trip = require("../models/trip");
 const Ticket = require("../models/ticket");
-ZarinpalCheckout = require("zarinpal-checkout");
-var zarinpal = ZarinpalCheckout.create(
-  "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-  true,
-);
+const { miladiToShamsi, shamsiDayRange } = require("../utils/dateHelper");
+const { zarinpal, isAvailable, describeStatus } = require("../utils/zarinpal");
+
+// مهلت نگه‌داشتن صندلی‌ها پیش از آزادسازی خودکار
+const RESERVATION_TTL_MINUTES = 10;
+
+// خطای دارای کد وضعیت HTTP تا از داخل تراکنش به‌درستی بیرون زده شود
+const httpError = (status, code, message) => {
+  const error = new Error(message);
+  error.status = status;
+  error.code = code;
+  return error;
+};
+
+// کاربر ممکن است هر فیلدی در بدنه بفرستد؛ فقط فیلدهای مجاز ذخیره می‌شوند
+const sanitizeSeats = (seats) => {
+  if (!Array.isArray(seats)) return [];
+  return seats.map((seat) => ({
+    seatNumber: Number(seat?.seatNumber),
+    passenger: {
+      fullName: String(seat?.passenger?.fullName ?? "").trim(),
+      nationalCode: String(seat?.passenger?.nationalCode ?? "").trim(),
+      gender: seat?.passenger?.gender,
+      birthDate: String(seat?.passenger?.birthDate ?? "").trim(),
+      mobile: String(seat?.passenger?.mobile ?? "").trim(),
+    },
+  }));
+};
+
+// ورودی کاربر مستقیماً در $regex قرار می‌گرفت؛ نویسه‌های خاص باید خنثی شوند
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 exports.getTrips = async (req, res) => {
   try {
@@ -17,26 +43,29 @@ exports.getTrips = async (req, res) => {
     const filter = {};
 
     if (origin) {
-      filter.origin = { $regex: origin, $options: "i" };
+      filter.origin = { $regex: escapeRegex(origin), $options: "i" };
     }
 
     if (destination) {
-      filter.destination = { $regex: destination, $options: "i" };
+      filter.destination = { $regex: escapeRegex(destination), $options: "i" };
     }
 
+    const now = new Date();
+
     if (date) {
-      const miladiDate = shamsiToMiladi(date);
-      if (miladiDate) {
-        const startDate = new Date(miladiDate);
+      const range = shamsiDayRange(date);
 
-        const endDate = new Date(`${miladiDate}T00:00:00`);
-        endDate.setHours(27, 29, 59, 999);
-
-        filter.departureTime = {
-          $gte: startDate,
-          $lte: endDate,
-        };
+      if (!range) {
+        return res.status(422).json({
+          success: false,
+          message: "تاریخ شمسی معتبر نیست. نمونه درست: 1404/09/08",
+        });
       }
+
+      filter.departureTime = { $gte: range.start, $lte: range.end };
+    } else {
+      // در نبود فیلتر تاریخ، سفرهایی که حرکتشان گذشته نمایش داده نمی‌شوند
+      filter.departureTime = { $gte: now };
     }
 
     const trips = await Trip.find(filter)
@@ -45,12 +74,10 @@ exports.getTrips = async (req, res) => {
         "_id busNumber busType origin destination departureTime price totalSeats seats.seatNumber seats.status",
       );
 
-    const formattedTrips = trips.map((trip) => {
-      return {
-        ...trip.toObject(),
-        departureTimeShamsi: miladiToShamsi(trip.departureTime),
-      };
-    });
+    const formattedTrips = trips.map((trip) => ({
+      ...trip.toObject(),
+      departureTimeShamsi: miladiToShamsi(trip.departureTime),
+    }));
 
     res.status(200).json({
       success: true,
@@ -68,58 +95,78 @@ exports.getTrips = async (req, res) => {
 
 exports.postTripAndGetPayment = async (req, res) => {
   const errors = validationResult(req);
-  const { buyerMobile, seats } = req.body;
   const { tripId } = req.query;
+  const buyerMobile = req.body?.buyerMobile;
+  const seats = sanitizeSeats(req.body?.seats);
+
+  if (!errors.isEmpty()) {
+    return res.status(422).json({
+      success: false,
+      errors: errors.array().map((error) => ({
+        field: error.path,
+        message: error.msg,
+      })),
+    });
+  }
+
+  if (seats.length < 1 || seats.length > 4) {
+    return res.status(422).json({
+      success: false,
+      message: "حداقل اطلاعات یک و حداکثر 4 مسافر را وارد کنید",
+    });
+  }
+
+  const seatNumbers = seats.map((seat) => seat.seatNumber);
+
+  if (new Set(seatNumbers).size !== seatNumbers.length) {
+    return res.status(422).json({
+      success: false,
+      message: "شماره صندلی تکراری ارسال شده است.",
+    });
+  }
+
+  if (!isAvailable()) {
+    return res.status(503).json({
+      success: false,
+      message: "درگاه پرداخت در دسترس نیست.",
+      detail: describeStatus(),
+    });
+  }
 
   let session;
-  let reservation;
+  let reservation = null;
 
+  // مرحله ۱: قفل کردن صندلی‌ها در یک تراکنش اتمی.
+  // نکته مهم: پاسخ HTTP باید بیرون از withTransaction ارسال شود، چون
+  // درایور ممکن است تابع را دوباره اجرا کند و پاسخ دوبار فرستاده شود.
   try {
-    if (!Array.isArray(seats) || seats.length < 1 || seats.length > 4) {
-      return res.status(422).json({
-        success: false,
-        message: "حداقل اطلاعات یک و حداکثر 4 مسافر را وارد کنید",
-      });
-    }
-
-    if (!errors.isEmpty()) {
-      return res.status(422).json({
-        success: false,
-        errors: errors.array().map((error) => ({
-          field: error.path,
-          message: error.msg,
-        })),
-      });
-    }
-
-    const seatNumbers = seats.map((seat) => seat.seatNumber);
-
-    if (new Set(seatNumbers).size !== seatNumbers.length) {
-      return res.status(422).json({
-        success: false,
-        message: "شماره صندلی تکراری ارسال شده است.",
-      });
-    }
-
     session = await mongoose.startSession();
 
     await session.withTransaction(async () => {
       const trip = await Trip.findById(tripId).session(session);
 
       if (!trip) {
-        throw new Error("TRIP_NOT_FOUND");
+        throw httpError(404, "TRIP_NOT_FOUND", "سفر مورد نظر پیدا نشد.");
+      }
+
+      if (trip.departureTime <= new Date()) {
+        throw httpError(
+          409,
+          "TRIP_DEPARTED",
+          "زمان حرکت این سفر گذشته است و امکان خرید بلیط وجود ندارد.",
+        );
       }
 
       const totalAmount = trip.price * seats.length;
-      console.log(totalAmount);
+      const expiresAt = new Date(
+        Date.now() + RESERVATION_TTL_MINUTES * 60 * 1000,
+      );
 
-      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
-
-      let reservation = await Reservation.create(
+      const [created] = await Reservation.create(
         [
           {
             trip: tripId,
-            buyerMobile,
+            buyerMobile: String(buyerMobile).trim(),
             seats,
             totalAmount,
             expiresAt,
@@ -142,87 +189,121 @@ exports.postTripAndGetPayment = async (req, res) => {
           {
             $set: {
               "seats.$.status": "locked",
-              "seats.$.reservationId": reservation[0]._id,
+              "seats.$.reservationId": created._id,
             },
           },
-          {
-            returnDocument: "after",
-            session,
-          },
+          { returnDocument: "after", session },
         );
 
         if (!updatedTrip) {
-          const error = new Error(
+          throw httpError(
+            409,
+            "SEAT_UNAVAILABLE",
             `صندلی شماره ${requestedSeat.seatNumber} قبلاً رزرو شده است.`,
           );
-
-          error.code = "SEAT_UNAVAILABLE";
-          throw error;
         }
       }
 
-      const passengerName =
-        reservation[0]?.seats?.[0]?.passenger?.fullName || "مسافر";
-
-      const resultPayment = await zarinpal.PaymentRequest({
-        Amount: reservation[0].totalAmount,
-        CallbackURL:
-          process.env.PAYMENT_CALLBACK_URL ||
-          "http://localhost:3000/trips/checkPayment",
-        Description: "خرید بلیط اتوبوس",
-        Name: passengerName,
-
-        Mobile: reservation[0].buyerMobile,
-      });
-      if (!resultPayment || !resultPayment.url || !resultPayment.authority) {
-        return res.status(502).json({
-          success: false,
-          message: "دریافت لینک پرداخت از درگاه با خطا مواجه شد.",
-        });
-      }
-
-      const doc = Array.isArray(reservation) ? reservation[0] : reservation;
-
-      doc.authority = resultPayment.authority;
-      await doc.save({ session });
-
-      console.log(resultPayment.url);
-
-      // فرانت‌اند (SPA) لینک پرداخت را به‌صورت JSON می‌خواهد تا خودش
-      // کاربر را به درگاه هدایت کند؛ درخواست‌های معمولی مثل قبل ریدایرکت می‌شوند.
-      if (req.accepts("json") && req.headers.accept?.includes("application/json")) {
-        return res.status(200).json({
-          success: true,
-          message: "رزرو با موفقیت انجام شد. در حال انتقال به درگاه پرداخت...",
-          data: {
-            reservationId: reservation[0]._id,
-            authority: resultPayment.authority,
-            paymentUrl: resultPayment.url,
-            totalAmount: reservation[0].totalAmount,
-          },
-        });
-      }
-
-      return res.redirect(resultPayment.url);
+      reservation = created;
     });
   } catch (error) {
-    if (error.code === "SEAT_UNAVAILABLE") {
-      return res.status(409).json({
-        success: false,
-        message: error.message,
+    const status = error.status || 500;
+    return res.status(status).json({
+      success: false,
+      message: status === 500 ? "خطا در ثبت رزرو." : error.message,
+      ...(error.code ? { code: error.code } : {}),
+    });
+  } finally {
+    if (session) await session.endSession();
+  }
+
+  // مرحله ۲: دریافت لینک پرداخت، بیرون از تراکنش.
+  // اگر درگاه خطا بدهد، رزرو لغو و صندلی‌ها فوراً آزاد می‌شوند.
+  try {
+    const passengerName = reservation.seats?.[0]?.passenger?.fullName || "مسافر";
+
+    // کتابخانه فقط Amount/CallbackURL/Description/Email/Mobile را ارسال می‌کند،
+    // پس نام مسافر داخل Description قرار می‌گیرد تا در رسید درگاه دیده شود.
+    const resultPayment = await zarinpal.PaymentRequest({
+      Amount: reservation.totalAmount,
+      CallbackURL:
+        process.env.PAYMENT_CALLBACK_URL ||
+        "http://localhost:3000/trips/checkPayment",
+      Description: `خرید بلیط اتوبوس - ${passengerName}`,
+      Mobile: reservation.buyerMobile,
+    });
+
+    if (
+      !resultPayment ||
+      resultPayment.status !== 100 ||
+      !resultPayment.authority
+    ) {
+      throw httpError(
+        502,
+        "PAYMENT_REQUEST_FAILED",
+        "دریافت لینک پرداخت از درگاه با خطا مواجه شد.",
+      );
+    }
+
+    reservation.authority = resultPayment.authority;
+    await reservation.save();
+
+    // فرانت‌اند (SPA) لینک پرداخت را به‌صورت JSON می‌خواهد تا خودش
+    // کاربر را به درگاه هدایت کند؛ درخواست‌های معمولی مثل قبل ریدایرکت می‌شوند.
+    const wantsJson =
+      req.headers.accept?.includes("application/json") ||
+      req.get("X-Requested-With") === "XMLHttpRequest";
+
+    if (wantsJson) {
+      return res.status(200).json({
+        success: true,
+        message: "رزرو با موفقیت انجام شد. در حال انتقال به درگاه پرداخت...",
+        data: {
+          reservationId: reservation._id,
+          authority: resultPayment.authority,
+          paymentUrl: resultPayment.url,
+          totalAmount: reservation.totalAmount,
+        },
       });
     }
 
-    console.error(error);
+    return res.redirect(resultPayment.url);
+  } catch (paymentError) {
+    // آزادسازی صندلی‌ها و لغو رزرو تا ظرفیت سفر بلوکه نماند
+    try {
+      await Trip.updateOne(
+        { _id: tripId },
+        {
+          $set: {
+            "seats.$[seat].status": "available",
+            "seats.$[seat].reservationId": null,
+          },
+        },
+        {
+          arrayFilters: [
+            { "seat.reservationId": reservation._id, "seat.status": "locked" },
+          ],
+        },
+      );
 
-    return res.status(500).json({
-      success: false,
-      message: "خطا در سمت سرور.",
-    });
-  } finally {
-    if (session) {
-      await session.endSession();
+      await Reservation.updateOne(
+        { _id: reservation._id, status: "PENDING" },
+        { $set: { status: "CANCELLED", expiresAt: null } },
+      );
+    } catch (rollbackError) {
+      console.error("خطا در آزادسازی صندلی‌ها:", rollbackError.message);
     }
+
+    const status = paymentError.status || 502;
+    console.error("خطای درگاه پرداخت:", paymentError.message);
+
+    return res.status(status).json({
+      success: false,
+      message:
+        status === 502
+          ? paymentError.message
+          : "خطا در برقراری ارتباط با درگاه پرداخت.",
+    });
   }
 };
 
@@ -231,7 +312,6 @@ exports.checkPayment = async (req, res) => {
   const status = req.query.Status;
 
   let session;
-  let confirmedReservation = null;
   let confirmedTrip = null;
 
   try {
@@ -270,7 +350,7 @@ exports.checkPayment = async (req, res) => {
     ) {
       await Reservation.updateOne(
         { _id: reservation._id, status: "PENDING" },
-        { $set: { status: "EXPIRED" } },
+        { $set: { status: "EXPIRED", expiresAt: null } },
       );
 
       return res.status(410).json({
@@ -286,17 +366,33 @@ exports.checkPayment = async (req, res) => {
       });
     }
 
+    if (!isAvailable()) {
+      return res.status(503).json({
+        success: false,
+        message: "درگاه پرداخت در دسترس نیست.",
+        detail: describeStatus(),
+      });
+    }
+
     const resultCheckPayment = await zarinpal.PaymentVerification({
       Amount: reservation.totalAmount,
       Authority: authority,
     });
 
-    console.log(resultCheckPayment);
+    // کتابخانه همیشه یک آبجکت برمی‌گرداند؛ تنها status برابر ۱۰۰ یعنی پرداخت موفق.
+    // بدون این بررسی، پرداخت ناموفق هم بلیط صادر می‌کرد.
+    if (!resultCheckPayment || resultCheckPayment.status !== 100) {
+      await releaseReservation(reservation, "CANCELLED");
 
-    if (!resultCheckPayment) {
-      return res.status(400).json({
+      return res.status(402).json({
         success: false,
-        message: "پرداخت معتبر نیست.",
+        message:
+          resultCheckPayment?.message ||
+          "پرداخت توسط درگاه تأیید نشد و بلیطی صادر نگردید.",
+        data: {
+          reservationId: reservation._id,
+          status: "CANCELLED",
+        },
       });
     }
 
@@ -324,46 +420,52 @@ exports.checkPayment = async (req, res) => {
 
       currentReservation.status = "CONFIRMED";
       currentReservation.expiresAt = null;
+      currentReservation.refId = String(resultCheckPayment.refId ?? "");
+      if (resultCheckPayment.cardPan) {
+        currentReservation.cardPan = String(resultCheckPayment.cardPan);
+      }
+      currentReservation.paidAt = new Date();
 
       await currentReservation.save({ session });
+
+      // قیمت هر بلیط سهم یک صندلی است، نه مجموع کل رزرو
+      const pricePerSeat = Math.round(
+        currentReservation.totalAmount / currentReservation.seats.length,
+      );
 
       const tickets = currentReservation.seats.map((seat) => ({
         tripId: currentReservation.trip,
         reservationId: currentReservation._id,
         buyerMobile: currentReservation.buyerMobile,
         seatNumber: seat.seatNumber,
-        price: currentReservation.totalAmount,
+        price: pricePerSeat,
         status: "ISSUED",
       }));
 
       await Ticket.insertMany(tickets, { session });
+
+      const seatNumbers = currentReservation.seats.map(
+        (seat) => seat.seatNumber,
+      );
 
       const updatedTrip = await Trip.findOneAndUpdate(
         {
           _id: currentReservation.trip,
           seats: {
             $elemMatch: {
-              seatNumber: {
-                $in: currentReservation.seats.map((seat) => seat.seatNumber),
-              },
+              seatNumber: { $in: seatNumbers },
               status: "locked",
               reservationId: currentReservation._id,
             },
           },
         },
-        {
-          $set: {
-            "seats.$[seat].status": "booked",
-          },
-        },
+        { $set: { "seats.$[seat].status": "booked" } },
         {
           session,
-          new: true,
+          returnDocument: "after",
           arrayFilters: [
             {
-              "seat.seatNumber": {
-                $in: currentReservation.seats.map((seat) => seat.seatNumber),
-              },
+              "seat.seatNumber": { $in: seatNumbers },
               "seat.reservationId": currentReservation._id,
             },
           ],
@@ -374,8 +476,6 @@ exports.checkPayment = async (req, res) => {
         throw new Error("TRIP_SEATS_NOT_AVAILABLE");
       }
 
-      // برای نمایش خلاصه سفر در صفحه نتیجه پرداخت
-      confirmedReservation = currentReservation;
       confirmedTrip = updatedTrip;
     });
 
@@ -410,6 +510,10 @@ exports.checkPayment = async (req, res) => {
       RESERVATION_ALREADY_PROCESSED: [409, "این رزرو قبلاً پردازش شده است."],
       RESERVATION_EXPIRED: [410, "مهلت رزرو به پایان رسیده است."],
       TRIP_NOT_FOUND: [404, "سفر مورد نظر پیدا نشد."],
+      TRIP_SEATS_NOT_AVAILABLE: [
+        409,
+        "صندلی‌های این رزرو دیگر در دسترس نیستند.",
+      ],
     };
 
     if (errors[err.message]) {
@@ -432,3 +536,29 @@ exports.checkPayment = async (req, res) => {
   }
 };
 
+// لغو رزرو و آزادسازی صندلی‌های قفل‌شده
+async function releaseReservation(reservation, newStatus = "CANCELLED") {
+  try {
+    await Trip.updateOne(
+      { _id: reservation.trip },
+      {
+        $set: {
+          "seats.$[seat].status": "available",
+          "seats.$[seat].reservationId": null,
+        },
+      },
+      {
+        arrayFilters: [
+          { "seat.reservationId": reservation._id, "seat.status": "locked" },
+        ],
+      },
+    );
+
+    await Reservation.updateOne(
+      { _id: reservation._id, status: "PENDING" },
+      { $set: { status: newStatus, expiresAt: null } },
+    );
+  } catch (error) {
+    console.error("خطا در آزادسازی رزرو:", error.message);
+  }
+}

@@ -2,6 +2,8 @@
 // فرانت به‌جای خطا این داده‌ها را نشان می‌دهد تا کل UI قابل تست باشد.
 import { toJalaali } from "jalaali-js";
 
+const pad = (n) => String(n).padStart(2, "0");
+
 const makeSeats = (total, booked = [], locked = []) =>
   Array.from({ length: total }, (_, i) => {
     const seatNumber = i + 1;
@@ -85,17 +87,28 @@ let mockSeq = mockTrips.length;
 export const addMockTrip = (payload) => {
   mockSeq += 1;
   const totalSeats = Number(payload.totalSeats) || 25;
-  const departure = new Date(payload.departureTime);
-  const j = toJalaali(departure);
-  const pad = (n) => String(n).padStart(2, "0");
+
+  // فرانت ساعت دیواری ایران را در departureShamsi می‌فرستد؛
+  // برای سازگاری با کلاینت‌های قدیمی departureTime هم پذیرفته می‌شود.
+  let departureTimeShamsi;
+  if (payload.departureShamsi) {
+    const [datePart, timePart = "00:00"] = String(payload.departureShamsi).split(" ");
+    departureTimeShamsi = `${datePart} ${timePart}:00`;
+  } else {
+    const departure = new Date(payload.departureTime);
+    const j = toJalaali(departure);
+    const timePart = `${pad(departure.getHours())}:${pad(departure.getMinutes())}`;
+    departureTimeShamsi = `${j.jy}/${pad(j.jm)}/${pad(j.jd)} ${timePart}:00`;
+  }
+
   const trip = {
     _id: `mock-trip-${mockSeq}`,
     busNumber: payload.busNumber,
     busType: "VIP",
     origin: payload.origin,
     destination: payload.destination,
-    departureTime: departure.toISOString(),
-    departureTimeShamsi: `${j.jy}/${pad(j.jm)}/${pad(j.jd)} ${pad(departure.getHours())}:${pad(departure.getMinutes())}:00`,
+    departureTime: payload.departureTime || null,
+    departureTimeShamsi,
     price: Number(payload.price) || 0,
     totalSeats,
     seats: makeSeats(totalSeats),

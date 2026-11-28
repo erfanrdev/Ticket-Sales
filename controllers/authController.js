@@ -1,5 +1,11 @@
 const jwt = require("jsonwebtoken");
+const bcrypt = require("bcryptjs");
 const Admin = require("../models/admin");
+const { JWT_SECRET, TOKEN_TTL } = require("../utils/jwtConfig");
+
+// هش نمونه برای اینکه وقتی کاربر وجود ندارد هم یک مقایسه bcrypt انجام شود؛
+// در غیر این صورت پاسخ‌ها از نظر زمانی قابل تفکیک بودند (شمارش نام کاربری).
+const DUMMY_HASH = bcrypt.hashSync("dummy-password-for-timing", 10);
 
 exports.login = async (req, res) => {
   try {
@@ -14,18 +20,21 @@ exports.login = async (req, res) => {
 
     const admin = await Admin.findOne({ username: String(username).trim() });
 
-    if (!admin || !(await admin.comparePassword(password))) {
+    const passwordMatches = await bcrypt.compare(
+      String(password),
+      admin ? admin.password : DUMMY_HASH,
+    );
+
+    if (!admin || !passwordMatches) {
       return res.status(401).json({
         success: false,
         message: "نام کاربری یا رمز عبور اشتباه است.",
       });
     }
 
-    const token = jwt.sign(
-      { id: admin._id, username: admin.username },
-      process.env.JWT_SECRET || "dev-secret-change-me",
-      { expiresIn: "7d" },
-    );
+    const token = jwt.sign({ id: admin._id, username: admin.username }, JWT_SECRET, {
+      expiresIn: TOKEN_TTL,
+    });
 
     res.status(200).json({
       success: true,

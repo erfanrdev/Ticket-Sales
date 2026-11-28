@@ -3,7 +3,31 @@ const Trip = require("../models/trip");
 const Ticket = require("../models/ticket");
 const Reservation = require("../models/reservation");
 const { validationResult } = require("express-validator");
-const { miladiToShamsi } = require("../utils/dateHelper");
+const { miladiToShamsi, shamsiDateTimeToUtc } = require("../utils/dateHelper");
+
+// زمان حرکت از departureShamsi (ساعت دیواری ایران) یا departureTime (ISO) خوانده می‌شود.
+// خروجی: { date, error }
+const resolveDepartureTime = ({ departureShamsi, departureTime }) => {
+  if (departureShamsi) {
+    const fromShamsi = shamsiDateTimeToUtc(departureShamsi);
+    if (!fromShamsi) {
+      return {
+        error: "تاریخ و ساعت شمسی معتبر نیست. نمونه درست: 1404/09/08 21:30",
+      };
+    }
+    return { date: fromShamsi };
+  }
+
+  if (departureTime) {
+    const fromIso = new Date(departureTime);
+    if (Number.isNaN(fromIso.getTime())) {
+      return { error: "فرمت تاریخ و ساعت معتبر نیست." };
+    }
+    return { date: fromIso };
+  }
+
+  return { error: "تاریخ و ساعت حرکت الزامی است." };
+};
 
 // لیست همه سفرها برای داشبورد مدیریت
 exports.getTrips = async (req, res) => {
@@ -48,22 +72,44 @@ exports.postAddTrip = async (req, res) => {
     });
   }
 
-  const { totalSeats, origin, destination, departureTime, price, busNumber } =
-    req.body;
+  const { totalSeats, origin, destination, price, busNumber } = req.body;
+
+  const resolved = resolveDepartureTime(req.body);
+
+  if (resolved.error) {
+    return res.status(422).json({
+      success: false,
+      errors: [{ field: "departureTime", message: resolved.error }],
+    });
+  }
+
+  if (resolved.date <= new Date()) {
+    return res.status(422).json({
+      success: false,
+      errors: [
+        {
+          field: "departureTime",
+          message: "زمان حرکت نمی‌تواند در گذشته باشد.",
+        },
+      ],
+    });
+  }
 
   try {
-    const seats = Array.from({ length: Number(totalSeats) }, (_, index) => ({
+    const seatCount = Number(totalSeats);
+
+    const seats = Array.from({ length: seatCount }, (_, index) => ({
       seatNumber: index + 1,
       status: "available",
     }));
 
     const trip = await Trip.create({
-      totalSeats,
-      origin,
-      destination,
-      departureTime,
-      price,
-      busNumber,
+      totalSeats: seatCount,
+      origin: String(origin).trim(),
+      destination: String(destination).trim(),
+      busNumber: String(busNumber).trim(),
+      price: Number(price),
+      departureTime: resolved.date,
       seats,
     });
 

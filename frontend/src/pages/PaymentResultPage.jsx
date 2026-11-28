@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { checkPayment } from "../api/client";
-import { formatPrice, toFaNumber } from "../utils/format";
+import { formatId, formatPrice, toFaDigits } from "../utils/format";
 
 // پاسخ بک‌اند و پاسخ حالت نمایشی هر دو به یک شکل خلاصه تبدیل می‌شوند
 function buildSummary(data = {}) {
@@ -87,7 +87,7 @@ export default function PaymentResultPage() {
             <h2>پرداخت با موفقیت انجام شد!</h2>
             <p>{state.message}</p>
             {state.refId && (
-              <p className="ref-id">کد پیگیری: <strong dir="ltr">{toFaNumber(state.refId)}</strong></p>
+              <p className="ref-id">کد پیگیری: <strong dir="ltr">{formatId(state.refId)}</strong></p>
             )}
 
             {state.summary && (
@@ -104,8 +104,11 @@ export default function PaymentResultPage() {
                 {state.summary.seats.length > 0 && (
                   <p className="ticket-line">
                     💺 صندلی‌ها:{" "}
-                    <strong dir="ltr">
-                      {toFaNumber(state.summary.seats.sort((a, b) => a - b).join("، "))}
+                    <strong>
+                      {[...state.summary.seats]
+                        .sort((a, b) => a - b)
+                        .map((n) => toFaDigits(n))
+                        .join("، ")}
                     </strong>
                   </p>
                 )}
@@ -113,7 +116,7 @@ export default function PaymentResultPage() {
                   <p className="ticket-line">💳 مبلغ پرداختی: <strong>{formatPrice(state.summary.totalAmount)}</strong></p>
                 )}
                 {state.summary.buyerMobile && (
-                  <p className="ticket-line">📱 خریدار: <strong dir="ltr">{toFaNumber(state.summary.buyerMobile)}</strong></p>
+                  <p className="ticket-line">📱 خریدار: <strong dir="ltr">{formatId(state.summary.buyerMobile)}</strong></p>
                 )}
               </div>
             )}

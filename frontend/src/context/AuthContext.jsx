@@ -15,12 +15,21 @@ export function AuthProvider({ children }) {
 
   const login = async (username, password) => {
     const body = await apiLogin(username, password);
-    const { token: newToken, admin: newAdmin } = body.data;
+    const newToken = body?.data?.token;
+    const newAdmin = body?.data?.admin;
+
+    // اگر سرور پاسخ 200 بدهد ولی توکن نفرستد، نباید وضعیت «واردشده» جعل شود
+    if (!newToken) {
+      const err = new Error("پاسخ سرور معتبر نبود: توکن ورود دریافت نشد.");
+      err.status = 502;
+      throw err;
+    }
+
     localStorage.setItem("ticketban_token", newToken);
-    localStorage.setItem("ticketban_admin", JSON.stringify(newAdmin));
+    localStorage.setItem("ticketban_admin", JSON.stringify(newAdmin || null));
     setToken(newToken);
-    setAdmin(newAdmin);
-    return newAdmin;
+    setAdmin(newAdmin || null);
+    return newAdmin || null;
   };
 
   const logout = () => {
