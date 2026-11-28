@@ -37,3 +37,10 @@ export const formatId = (value) => {
 
 export const countAvailableSeats = (trip) =>
   (trip?.seats || []).filter((s) => s.status === "available").length;
+
+// جنسیت در بک‌اند به‌صورت male/female ذخیره می‌شود و باید فارسی نمایش داده شود
+export const formatGender = (value) => {
+  if (value === "male") return "مرد";
+  if (value === "female") return "زن";
+  return "";
+};

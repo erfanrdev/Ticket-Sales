@@ -215,6 +215,11 @@ test("رزرو قبلاً پرداخت‌شده با 409 پاسخ می‌گیر�
   assert.equal(res.status, 409);
   assert.match(body.message, /CONFIRMED/);
   assert.equal(ticketInserted, false);
+
+  // وضعیت باید در data هم برگردد تا فرانت بتواند «بلیط صادرشده» را از
+  // «رزرو لغوشده» تشخیص دهد و پیام درست نشان دهد
+  assert.equal(body.data.status, "CONFIRMED");
+  assert.equal(body.data.reservationId, "reservation-1");
 });
 
 test("بدون Authority پاسخ 400 می‌گیرد", async (t) => {
@@ -236,4 +241,60 @@ test("رزرو پیدا‌نشده با 404 پاسخ می‌گیرد", async (t)
 
   const res = await callCheckPayment(server, "Authority=UNKNOWN&Status=OK");
   assert.equal(res.status, 404);
+});
+
+test("درخواست مرورگر (HTML) به صفحه نتیجه پرداخت در فرانت هدایت می‌شود", async (t) => {
+  const server = await startServer();
+  t.after(() => stopServer(server));
+
+  // پیش‌تر این آدرس JSON خام برمی‌گرداند و کاربر پس از پرداخت، رسید نمی‌دید
+  const res = await fetch(
+    `http://127.0.0.1:${server.address().port}/trips/checkPayment?Authority=AUTH-1&Status=OK`,
+    { headers: { Accept: "text/html,application/xhtml+xml" }, redirect: "manual" },
+  );
+
+  assert.equal(res.status, 302);
+  const location = new URL(res.headers.get("location"));
+  assert.equal(location.pathname, "/payment-result");
+  assert.equal(location.searchParams.get("Authority"), "AUTH-1");
+  assert.equal(location.searchParams.get("Status"), "OK");
+});
+
+test("آدرس صفحه نتیجه از PAYMENT_RESULT_PAGE_URL خوانده می‌شود", async (t) => {
+  const server = await startServer();
+  t.after(() => stopServer(server));
+
+  const previous = process.env.PAYMENT_RESULT_PAGE_URL;
+  process.env.PAYMENT_RESULT_PAGE_URL = "https://ticketban.example.com/";
+  t.after(() => {
+    if (previous === undefined) delete process.env.PAYMENT_RESULT_PAGE_URL;
+    else process.env.PAYMENT_RESULT_PAGE_URL = previous;
+  });
+
+  const res = await fetch(
+    `http://127.0.0.1:${server.address().port}/trips/checkPayment?Authority=A1&Status=NOK`,
+    { headers: { Accept: "text/html" }, redirect: "manual" },
+  );
+
+  const location = new URL(res.headers.get("location"));
+  // اسلش اضافی نباید آدرس را خراب کند
+  assert.equal(location.origin, "https://ticketban.example.com");
+  assert.equal(location.pathname, "/payment-result");
+  assert.equal(location.searchParams.get("Status"), "NOK");
+});
+
+test("درخواست JSON هرگز ریدایرکت نمی‌شود (فرانت باید JSON بگیرد)", async (t) => {
+  const server = await startServer();
+  t.after(() => stopServer(server));
+
+  t.mock.method(Reservation, "findOne", () => Promise.resolve(null));
+
+  const res = await fetch(
+    `http://127.0.0.1:${server.address().port}/trips/checkPayment?Authority=UNKNOWN&Status=OK`,
+    { headers: { Accept: "application/json" }, redirect: "manual" },
+  );
+
+  assert.equal(res.status, 404);
+  const body = await res.json();
+  assert.equal(body.success, false);
 });

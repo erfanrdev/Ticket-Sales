@@ -39,8 +39,8 @@ cd frontend && npm install && npm run dev    # port 5173
 ## Tests
 
 ```bash
-npm test                      # 86 backend tests
-cd frontend && npm test       # 20 frontend tests
+npm test                      # 89 backend tests
+cd frontend && npm test       # 36 frontend tests
 ```
 
 Tests are written with `node:test` and run **without MongoDB** (models are
@@ -75,17 +75,26 @@ simulated payment, admin login and adding/deleting trips. Demo login is
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `admin123` | Seeded default admin |
 | `ZARINPAL_MERCHANT_ID` | sample value | Zarinpal merchant ID |
 | `ZARINPAL_SANDBOX` | `true` | Set to `false` for the live gateway |
-| `PAYMENT_CALLBACK_URL` | `http://localhost:3000/trips/checkPayment` | Gateway return URL |
+| `PAYMENT_RESULT_PAGE_URL` | `http://localhost:5173` | Frontend base URL; the receipt page is `<base>/payment-result` |
+| `PAYMENT_CALLBACK_URL` | `${PAYMENT_RESULT_PAGE_URL}/payment-result` | Gateway return URL, overrides the derived default |
 | `CORS_ORIGIN` | all allowed | Allowed origins, comma-separated |
 | `LOGIN_RATE_MAX` | `5` | Max failed login attempts per window |
 | `LOGIN_RATE_WINDOW_MS` | `900000` | Rate-limit window length (15 minutes) |
 | `TRUST_PROXY` | unset | Set to `true` or a hop count behind a reverse proxy |
 
-To make the gateway return to the frontend after payment:
+After paying, the gateway returns the user to the **frontend** receipt page, not
+to the API. For a deployed setup point it at your real domain:
 
 ```bash
-PAYMENT_CALLBACK_URL=http://localhost:5173/payment-result npm start
+PAYMENT_RESULT_PAGE_URL=https://ticketban.example.com npm start
+# or set the callback explicitly:
+PAYMENT_CALLBACK_URL=https://ticketban.example.com/payment-result npm start
 ```
+
+Opening the API URL directly in a browser (`GET /trips/checkPayment?Authority=...`)
+is still safe: HTML requests are redirected to the receipt page instead of being
+shown raw JSON, while the frontend's `Accept: application/json` calls keep
+receiving JSON.
 
 ## API
 

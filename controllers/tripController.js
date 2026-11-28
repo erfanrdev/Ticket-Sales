@@ -36,6 +36,26 @@ const sanitizeSeats = (seats) => {
 // ورودی کاربر مستقیماً در $regex قرار می‌گرفت؛ نویسه‌های خاص باید خنثی شوند
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// آدرس صفحه نتیجه پرداخت در فرانت‌اند. درگاه باید کاربر را به همین صفحه
+// برگرداند؛ پیش‌تر آدرس پیش‌فرض به خودِ بک‌اند اشاره می‌کرد و کاربر پس از
+// پرداخت به‌جای رسید، JSON خام می‌دید.
+const resultPageUrl = () => {
+  const base = String(
+    process.env.PAYMENT_RESULT_PAGE_URL || "http://localhost:5173",
+  ).replace(/\/+$/, "");
+  return `${base}/payment-result`;
+};
+
+const callbackUrl = () => process.env.PAYMENT_CALLBACK_URL || resultPageUrl();
+
+// درخواست مرورگر (HTML) که مستقیماً به این API بیاید، به صفحه نتیجه در فرانت
+// هدایت می‌شود تا آدرس API هرگز به‌صورت JSON خام به کاربر نشان داده نشود.
+// فرانت‌اند هدر Accept: application/json می‌فرستد، پس این شاخه آن را نمی‌گیرد.
+const wantsHtml = (req) => {
+  const accept = String(req.headers?.accept || "");
+  return accept.includes("text/html") && !accept.includes("application/json");
+};
+
 exports.getTrips = async (req, res) => {
   try {
     const { origin, destination, date } = req.query;
@@ -226,9 +246,7 @@ exports.postTripAndGetPayment = async (req, res) => {
     // پس نام مسافر داخل Description قرار می‌گیرد تا در رسید درگاه دیده شود.
     const resultPayment = await zarinpal.PaymentRequest({
       Amount: reservation.totalAmount,
-      CallbackURL:
-        process.env.PAYMENT_CALLBACK_URL ||
-        "http://localhost:3000/trips/checkPayment",
+      CallbackURL: callbackUrl(),
       Description: `خرید بلیط اتوبوس - ${passengerName}`,
       Mobile: reservation.buyerMobile,
     });
@@ -311,6 +329,17 @@ exports.checkPayment = async (req, res) => {
   const authority = req.query.Authority;
   const status = req.query.Status;
 
+  // اگر کاربر با مرورگر مستقیماً به این آدرس آمده باشد (مثلاً آدرس کال‌بک
+  // روی بک‌اند تنظیم شده باشد)، به صفحه نتیجه پرداخت در فرانت هدایت می‌شود
+  // تا رسید فارسی ببیند نه JSON خام. پارامترها عیناً منتقل می‌شوند.
+  if (wantsHtml(req)) {
+    const qs = new URLSearchParams();
+    if (authority) qs.set("Authority", String(authority));
+    if (status) qs.set("Status", String(status));
+    const query = qs.toString();
+    return res.redirect(302, `${resultPageUrl()}${query ? `?${query}` : ""}`);
+  }
+
   let session;
   let confirmedTrip = null;
 
@@ -363,6 +392,12 @@ exports.checkPayment = async (req, res) => {
       return res.status(409).json({
         success: false,
         message: `این رزرو در وضعیت "${reservation.status}" است.`,
+        // وضعیت در data هم برگردانده می‌شود تا فرانت بتواند رزروِ پیش‌تر
+        // تأییدشده (بلیط صادرشده) را از رزروِ لغو/منقضی‌شده تشخیص دهد
+        data: {
+          reservationId: reservation._id,
+          status: reservation.status,
+        },
       });
     }
 

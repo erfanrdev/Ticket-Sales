@@ -76,6 +76,15 @@ a {
   font-size: 1.6rem;
 }
 
+.logo-text {
+  letter-spacing: -0.02em;
+}
+
+/* ظرف نتایج جستجو در صفحه اصلی */
+.results {
+  margin-top: 24px;
+}
+
 .main-nav {
   display: flex;
   gap: 20px;
@@ -610,6 +619,42 @@ a {
 
 .result-icon {
   font-size: 3.4rem;
+  width: 92px;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+/* لحن هر حالت؛ پیش‌تر این کلاس‌ها در JSX استفاده می‌شدند ولی استایل نداشتند،
+   در نتیجه حالت موفق و ناموفق از نظر بصری یکسان بودند. */
+.result-success {
+  background: rgba(22, 163, 74, 0.12);
+  box-shadow: 0 0 0 6px rgba(22, 163, 74, 0.06);
+}
+
+.result-failed {
+  background: rgba(220, 38, 38, 0.12);
+  box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.06);
+}
+
+.result-warning {
+  background: rgba(245, 158, 11, 0.14);
+  box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.07);
+}
+
+.result-info {
+  background: rgba(29, 78, 216, 0.1);
+  box-shadow: 0 0 0 6px rgba(29, 78, 216, 0.05);
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 16px;
 }
 
 .ref-id {
@@ -651,6 +696,46 @@ a {
 
 .ticket-line strong {
   color: var(--text);
+}
+
+/* فهرست مسافران روی رسید: هر ردیف = یک صندلی + مشخصات مسافر */
+.ticket-passengers ul {
+  list-style: none;
+  margin: 6px 0 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ticket-passengers li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+
+.seat-chip {
+  background: var(--primary);
+  color: #fff;
+  border-radius: 999px;
+  padding: 1px 10px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.passenger-name {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.passenger-meta {
+  color: var(--muted);
+  font-size: 0.82rem;
 }
 
 /* ---------- Admin ---------- */
@@ -892,5 +977,33 @@ fieldset.field {
 
   .hero h1 {
     font-size: 1.5rem;
+  }
+}
+
+/* ---------- چاپ رسید ---------- */
+/* دکمه «چاپ رسید» باید خودِ رسید را چاپ کند، نه هدر و دکمه‌ها و بنر را */
+@media print {
+  body {
+    background: #fff;
+  }
+
+  .no-print,
+  .site-header,
+  .demo-banner,
+  .result-actions {
+    display: none !important;
+  }
+
+  .payment-result {
+    box-shadow: none;
+    margin-top: 0;
+    padding: 0;
+  }
+
+  .ticket-summary {
+    border: 1px solid #000;
+    background: #fff;
+    max-width: 100%;
+    break-inside: avoid;
   }
 }

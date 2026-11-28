@@ -30,8 +30,8 @@ For deployment, set `VITE_API_BASE_URL` to the backend address
 ## Tests
 
 ```bash
-npm test                    # from the repo root: 86 backend tests
-cd frontend && npm test     # 20 frontend tests
+npm test                    # from the repo root: 89 backend tests
+cd frontend && npm test     # 36 frontend tests
 ```
 
 Tests use `node:test` and add no new dependencies. The backend tests run without
@@ -103,7 +103,8 @@ are stored correctly even when added from outside Iran.
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `admin123` | Seeded default admin |
 | `ZARINPAL_MERCHANT_ID` | 36-character sample | Zarinpal merchant ID |
 | `ZARINPAL_SANDBOX` | `true` | Set to `false` for the live gateway |
-| `PAYMENT_CALLBACK_URL` | `http://localhost:3000/trips/checkPayment` | Zarinpal return URL |
+| `PAYMENT_RESULT_PAGE_URL` | `http://localhost:5173` | Frontend base URL; the receipt page is `<base>/payment-result` |
+| `PAYMENT_CALLBACK_URL` | `${PAYMENT_RESULT_PAGE_URL}/payment-result` | Zarinpal return URL, overrides the derived default |
 | `CORS_ORIGIN` | all allowed | Comma-separated list of allowed origins |
 | `LOGIN_RATE_MAX` | `5` | Max failed login attempts per window |
 | `LOGIN_RATE_WINDOW_MS` | `900000` | Rate-limit window length (15 minutes) |
@@ -111,11 +112,12 @@ are stored correctly even when added from outside Iran.
 
 ## Configuring the payment gateway
 
-After payment, Zarinpal returns the user to the `CallbackURL`. For the result to
-be shown in the frontend page, run the backend with this environment variable:
+After payment, Zarinpal returns the user to the `CallbackURL`. By default this is
+the frontend receipt page (`http://localhost:5173/payment-result`), so no extra
+configuration is needed in development. For a deployed setup:
 
 ```bash
-PAYMENT_CALLBACK_URL=http://localhost:5173/payment-result npm start
+PAYMENT_RESULT_PAGE_URL=https://ticketban.example.com npm start
 ```
 
 For real payments:
@@ -123,6 +125,44 @@ For real payments:
 ```bash
 ZARINPAL_MERCHANT_ID='your-36-character-id' ZARINPAL_SANDBOX=false npm start
 ```
+
+## The payment result page
+
+`/payment-result?Authority=...&Status=...` is the gateway's landing page. The
+backend returns several different outcomes for this endpoint, and the page maps
+each one to its own tone, message and actions (`src/utils/paymentResult.js`,
+covered by unit tests):
+
+| Backend response | Page state | Refund hint | Retry |
+|---|---|---|---|
+| `200` | Success — full receipt | no | no |
+| `Status !== OK` | Cancelled by the user at the gateway | no | no |
+| `402` | Payment rejected by the gateway | **yes** | no |
+| `404` | Reservation not found | no | no |
+| `409` + `CONFIRMED` | Ticket already issued earlier | no | no |
+| `409` + other status | Reservation already processed | no | no |
+| `410` | Payment window expired | **yes** | no |
+| `503` | Gateway unavailable | **yes** | **yes** |
+| `500` / unknown | Processing error | **yes** | **yes** |
+
+Two details worth noting:
+
+- The refund hint ("money is returned within 72 hours") is shown **only** when the
+  user actually reached the gateway and money may have moved. Someone who cancelled
+  at the gateway is told plainly that nothing was charged, instead of being warned
+  about a refund they never needed.
+- A retry is offered only while the reservation is still `PENDING` (503/500).
+  After a `402` the reservation is already `CANCELLED`, so retrying would be
+  pointless and is not offered.
+
+The receipt lists the route, departure time, bus, each seat with its passenger
+(name, national code, gender), the total amount, the buyer's phone number and the
+tracking code, and can be printed — print styles hide the header, banner and
+buttons so only the ticket is printed.
+
+If the backend is unreachable, demo mode accepts any Zarinpal-shaped `Authority`
+(starting with `A` for live or `S` for sandbox) together with `Status=OK`, so this
+page can be previewed offline.
 
 ## Backend changes (for frontend compatibility and bug fixes)
 

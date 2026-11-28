@@ -1,4 +1,5 @@
 import { mockSearch, mockTrips, addMockTrip, removeMockTrip } from "./mockData";
+import { isDemoVerifiable } from "../utils/paymentResult";
 
 // آدرس پایه API؛ در dev از پروکسی Vite استفاده می‌شود (خالی = همان دامنه)
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
@@ -127,10 +128,21 @@ export async function reserveSeats(tripId, payload) {
 
       demoReservation = {
         tripId,
-        seats: seats.map((s) => s.seatNumber),
+        // شکل seats دقیقاً مانند پاسخ بک‌اند: شماره صندلی + مشخصات مسافر،
+        // تا رسیدِ حالت نمایشی هم نام مسافران را نشان دهد
+        seats: seats.map((s) => ({
+          seatNumber: s.seatNumber,
+          passenger: s.passenger || null,
+        })),
         totalAmount,
-        origin: trip?.origin || "",
-        destination: trip?.destination || "",
+        buyerMobile: payload.buyerMobile || "",
+        trip: {
+          origin: trip?.origin || "",
+          destination: trip?.destination || "",
+          busNumber: trip?.busNumber || "",
+          busType: trip?.busType || "",
+          departureTimeShamsi: trip?.departureTimeShamsi || "",
+        },
       };
 
       return {
@@ -148,6 +160,57 @@ export async function reserveSeats(tripId, payload) {
   }
 }
 
+// رسید نمونه: اگر در همین نشست رزروی انجام شده باشد از داده واقعیِ همان رزرو
+// استفاده می‌شود، وگرنه یک رسید نمونه کامل تا صفحه بدون بک‌اند هم قابل دیدن باشد.
+const buildDemoReceiptData = () => {
+  if (demoReservation) {
+    return {
+      reservationId: "demo-reservation",
+      refId: "123456789012",
+      ...demoReservation,
+    };
+  }
+
+  const trip = mockTrips[0] || {};
+  const price = trip.price || 850000;
+
+  return {
+    reservationId: "demo-reservation",
+    refId: "123456789012",
+    totalAmount: price * 2,
+    buyerMobile: "09123456789",
+    seats: [
+      {
+        seatNumber: 5,
+        passenger: {
+          fullName: "سارا محمدی",
+          nationalCode: "0013542419",
+          gender: "female",
+          birthDate: "1375-04-12",
+          mobile: "09123456789",
+        },
+      },
+      {
+        seatNumber: 6,
+        passenger: {
+          fullName: "رضا کریمی",
+          nationalCode: "0084573120",
+          gender: "male",
+          birthDate: "1372-11-03",
+          mobile: "09123456789",
+        },
+      },
+    ],
+    trip: {
+      origin: trip.origin || "تهران",
+      destination: trip.destination || "مشهد",
+      busNumber: trip.busNumber || "ایران‌پیما ۴۵",
+      busType: trip.busType || "VIP",
+      departureTimeShamsi: trip.departureTimeShamsi || "1404-09-08 21:30:00",
+    },
+  };
+};
+
 // GET /trips/checkPayment?Authority=...&Status=...
 export async function checkPayment(authority, status) {
   try {
@@ -158,15 +221,11 @@ export async function checkPayment(authority, status) {
   } catch (err) {
     if (err.networkError) {
       setDemoMode();
-      if (authority === "DEMO-AUTHORITY" && status === "OK") {
+      if (isDemoVerifiable(authority, status)) {
         return {
           success: true,
           message: "خرید بلیط با موفقیت انجام شد.",
-          data: {
-            reservationId: "demo-reservation",
-            refId: "123456789012",
-            ...(demoReservation || {}),
-          },
+          data: buildDemoReceiptData(),
         };
       }
       const demoErr = new Error("پرداخت توسط کاربر لغو شد یا در درگاه ناموفق بود.");
