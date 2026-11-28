@@ -6,6 +6,6 @@ router.get("/", tripControllers.getTrips);
 
 router.post("/", validatePassengers, tripControllers.postTripAndGetPayment);
 
-router.get("/checkPayment", validatePassengers, tripControllers.checkPayment);
+router.get("/checkPayment", tripControllers.checkPayment);
 
 module.exports = router;

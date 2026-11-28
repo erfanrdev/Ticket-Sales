@@ -166,7 +166,9 @@ exports.postTripAndGetPayment = async (req, res) => {
 
       const resultPayment = await zarinpal.PaymentRequest({
         Amount: reservation[0].totalAmount,
-        CallbackURL: "http:http://localhost:3000/trips/checkPayment",
+        CallbackURL:
+          process.env.PAYMENT_CALLBACK_URL ||
+          "http://localhost:3000/trips/checkPayment",
         Description: "خرید بلیط اتوبوس",
         Name: passengerName,
 
@@ -185,6 +187,21 @@ exports.postTripAndGetPayment = async (req, res) => {
       await doc.save({ session });
 
       console.log(resultPayment.url);
+
+      // فرانت‌اند (SPA) لینک پرداخت را به‌صورت JSON می‌خواهد تا خودش
+      // کاربر را به درگاه هدایت کند؛ درخواست‌های معمولی مثل قبل ریدایرکت می‌شوند.
+      if (req.accepts("json") && req.headers.accept?.includes("application/json")) {
+        return res.status(200).json({
+          success: true,
+          message: "رزرو با موفقیت انجام شد. در حال انتقال به درگاه پرداخت...",
+          data: {
+            reservationId: reservation[0]._id,
+            authority: resultPayment.authority,
+            paymentUrl: resultPayment.url,
+            totalAmount: reservation[0].totalAmount,
+          },
+        });
+      }
 
       return res.redirect(resultPayment.url);
     });
@@ -214,6 +231,8 @@ exports.checkPayment = async (req, res) => {
   const status = req.query.Status;
 
   let session;
+  let confirmedReservation = null;
+  let confirmedTrip = null;
 
   try {
     if (!authority) {
@@ -355,9 +374,9 @@ exports.checkPayment = async (req, res) => {
         throw new Error("TRIP_SEATS_NOT_AVAILABLE");
       }
 
-      if (!updatedTrip) {
-        throw new Error("TRIP_NOT_FOUND");
-      }
+      // برای نمایش خلاصه سفر در صفحه نتیجه پرداخت
+      confirmedReservation = currentReservation;
+      confirmedTrip = updatedTrip;
     });
 
     return res.status(200).json({
@@ -366,6 +385,21 @@ exports.checkPayment = async (req, res) => {
       data: {
         reservationId: reservation._id,
         refId: resultCheckPayment.refId,
+        buyerMobile: reservation.buyerMobile,
+        totalAmount: reservation.totalAmount,
+        seats: reservation.seats.map((seat) => ({
+          seatNumber: seat.seatNumber,
+          passenger: seat.passenger,
+        })),
+        // خلاصه سفر تا فرانت بتواند رسید را بدون درخواست اضافه نمایش دهد
+        trip: confirmedTrip
+          ? {
+              origin: confirmedTrip.origin,
+              destination: confirmedTrip.destination,
+              busNumber: confirmedTrip.busNumber,
+              departureTimeShamsi: miladiToShamsi(confirmedTrip.departureTime),
+            }
+          : null,
       },
     });
   } catch (err) {
