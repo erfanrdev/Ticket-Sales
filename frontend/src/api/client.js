@@ -245,11 +245,15 @@ export async function getAdminTrips() {
 }
 
 // DELETE /admin/trips/:id  (نیاز به ورود مدیر دارد)
-export async function deleteTrip(id) {
+// اگر سفر بلیط صادرشده داشته باشد، بک‌اند 409 با requiresForce می‌دهد؛
+// در آن صورت باید با force=true دوباره صدا زده شود.
+export async function deleteTrip(id, { force = false } = {}) {
+  const suffix = force ? "?force=true" : "";
   try {
-    return await request(`/admin/trips/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
+    return await request(
+      `/admin/trips/${encodeURIComponent(id)}${suffix}`,
+      { method: "DELETE" },
+    );
   } catch (err) {
     if (err.networkError) {
       setDemoMode();

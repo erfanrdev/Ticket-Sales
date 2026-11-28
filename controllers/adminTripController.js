@@ -72,7 +72,8 @@ exports.postAddTrip = async (req, res) => {
     });
   }
 
-  const { totalSeats, origin, destination, price, busNumber } = req.body;
+  const { totalSeats, origin, destination, price, busNumber, busType } =
+    req.body;
 
   const resolved = resolveDepartureTime(req.body);
 
@@ -111,6 +112,7 @@ exports.postAddTrip = async (req, res) => {
       price: Number(price),
       departureTime: resolved.date,
       seats,
+      ...(busType ? { busType: String(busType).trim() } : {}),
     });
 
     res.status(201).json({
@@ -125,6 +127,19 @@ exports.postAddTrip = async (req, res) => {
       },
     });
   } catch (error) {
+    // خطای اعتبارسنجی mongoose باید 422 باشد نه 500 خام
+    if (error.name === "ValidationError") {
+      const fields = Object.values(error.errors || {}).map((e) => ({
+        field: e.path,
+        message: e.message,
+      }));
+
+      return res.status(422).json({
+        success: false,
+        errors: fields.length ? fields : [{ message: error.message }],
+      });
+    }
+
     res.status(500).json({
       success: false,
       message: "خطا در ساخت سفر",
@@ -133,10 +148,13 @@ exports.postAddTrip = async (req, res) => {
   }
 };
 
-// حذف سفر به همراه بلیط‌ها و رزروهای مرتبط
+// حذف سفر به همراه بلیط‌ها و رزروهای مرتبط.
+// اگر سفر بلیط فروخته‌شده داشته باشد، حذف به‌صورت پیش‌فرض رد می‌شود چون
+// رکورد بلیط مسافران از بین می‌رود؛ برای حذف قطعی باید force=true فرستاده شود.
 exports.deleteTrip = async (req, res) => {
   try {
     const { id } = req.params;
+    const force = String(req.query.force || "").toLowerCase() === "true";
 
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
@@ -145,7 +163,7 @@ exports.deleteTrip = async (req, res) => {
       });
     }
 
-    const trip = await Trip.findByIdAndDelete(id);
+    const trip = await Trip.findById(id);
 
     if (!trip) {
       return res.status(404).json({
@@ -154,12 +172,29 @@ exports.deleteTrip = async (req, res) => {
       });
     }
 
+    const issuedTickets = await Ticket.countDocuments({
+      tripId: id,
+      status: "ISSUED",
+    });
+
+    if (issuedTickets > 0 && !force) {
+      return res.status(409).json({
+        success: false,
+        message: `این سفر ${issuedTickets} بلیط صادرشده دارد و حذف آن، بلیط مسافران را از بین می‌برد.`,
+        data: { issuedTickets, requiresForce: true },
+      });
+    }
+
+    await Trip.deleteOne({ _id: id });
     await Ticket.deleteMany({ tripId: id });
     await Reservation.deleteMany({ trip: id });
 
     res.status(200).json({
       success: true,
-      message: "سفر حذف شد.",
+      message:
+        issuedTickets > 0
+          ? `سفر به‌همراه ${issuedTickets} بلیط مرتبط حذف شد.`
+          : "سفر حذف شد.",
     });
   } catch (error) {
     res.status(500).json({

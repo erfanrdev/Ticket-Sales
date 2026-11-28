@@ -37,7 +37,7 @@ cd frontend && npm install && npm run dev    # پورت 5173
 ## تست
 
 ```bash
-npm test                      # ۶۲ تست بک‌اند
+npm test                      # ۷۳ تست بک‌اند
 cd frontend && npm test       # ۲۰ تست فرانت
 ```
 
@@ -89,7 +89,7 @@ PAYMENT_CALLBACK_URL=http://localhost:5173/payment-result npm start
 | `POST` | `/auth/login` | ورود مدیر و دریافت JWT | — |
 | `GET` | `/admin/trips` | همه سفرها با آمار صندلی | ✅ |
 | `POST` | `/admin/add` | افزودن سفر | ✅ |
-| `DELETE` | `/admin/trips/:id` | حذف سفر و رکوردهای مرتبط | ✅ |
+| `DELETE` | `/admin/trips/:id` | حذف سفر و رکوردهای مرتبط (اگر بلیط صادرشده داشته باشد، بدون `?force=true` با 409 رد می‌شود) | ✅ |
 | `GET` | `/health` | سلامت سرویس | — |
 
 قوانین کسب‌وکار: حداکثر ۴ مسافر در هر رزرو، شماره صندلی تکراری رد می‌شود،

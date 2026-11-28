@@ -55,6 +55,7 @@ export default function AdminDashboard() {
 
   const handleDelete = async (trip) => {
     if (!window.confirm(`سفر «${trip.origin} ← ${trip.destination}» حذف شود؟`)) return;
+
     setDeletingId(trip._id);
     try {
       await deleteTrip(trip._id);
@@ -65,6 +66,31 @@ export default function AdminDashboard() {
         navigate("/login", { replace: true });
         return;
       }
+
+      // سفر بلیط صادرشده دارد؛ با تأیید صریح مدیر، حذف قطعی انجام می‌شود
+      if (err.status === 409 && err.body?.data?.requiresForce) {
+        const issued = err.body.data.issuedTickets || 0;
+        const confirmed = window.confirm(
+          `${err.message}\n\n` +
+            `برای حذف قطعی سفر و ${toFaNumber(issued)} بلیط مرتبط، «تأیید» را بزنید.`,
+        );
+
+        if (!confirmed) return;
+
+        try {
+          await deleteTrip(trip._id, { force: true });
+          setTrips((prev) => prev.filter((t) => t._id !== trip._id));
+        } catch (forceErr) {
+          if (forceErr.status === 401) {
+            logout();
+            navigate("/login", { replace: true });
+            return;
+          }
+          alert(forceErr.message || "خطا در حذف سفر");
+        }
+        return;
+      }
+
       alert(err.message || "خطا در حذف سفر");
     } finally {
       setDeletingId(null);

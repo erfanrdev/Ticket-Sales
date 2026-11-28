@@ -28,7 +28,7 @@ npm run dev          # روی پورت 5173
 ## تست
 
 ```bash
-npm test            # در ریشه ریپو: ۶۲ تست بک‌اند
+npm test            # در ریشه ریپو: ۷۳ تست بک‌اند
 cd frontend && npm test   # ۲۰ تست فرانت
 ```
 
@@ -54,7 +54,7 @@ cd frontend && npm test   # ۲۰ تست فرانت
 | `POST /auth/login` | ورود با `{ username, password }` و دریافت توکن JWT | — |
 | `GET /admin/trips` | همه‌ی سفرها با تعداد صندلی خالی/فروخته/قفل‌شده | ✅ |
 | `POST /admin/add` | ساخت سفر جدید | ✅ |
-| `DELETE /admin/trips/:id` | حذف سفر به‌همراه بلیط‌ها و رزروهای مرتبط | ✅ |
+| `DELETE /admin/trips/:id` | حذف سفر و رکوردهای مرتبط؛ با بلیط صادرشده فقط با `?force=true` | ✅ |
 | `GET /health` | بررسی سلامت سرویس و وضعیت اتصال دیتابیس | — |
 
 توکن در هدر `Authorization: Bearer <token>` فرستاده می‌شود و در `localStorage`
@@ -76,6 +76,7 @@ password: admin123
   "origin": "تهران",
   "destination": "مشهد",
   "busNumber": "ایران‌پیما ۴۵",
+  "busType": "VIP",                        // اختیاری: «VIP» یا «معمولی»
   "price": 850000,
   "totalSeats": 25,
   "departureShamsi": "1404/09/08 21:30"   // ساعت دیواری ایران

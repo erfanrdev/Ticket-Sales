@@ -66,36 +66,43 @@ const PORT = Number(process.env.PORT) || 3000;
 
 // اتصال به دیتابیس و زمان‌بندی فقط وقتی برنامه مستقیم اجرا شود (npm start).
 // با این کار می‌توان اپ را در تست‌ها require کرد بدون اینکه تایمر یا اتصال باز بماند.
-const start = () => {
+const start = async () => {
   startExpirationScheduler();
 
-  mongoose
-    .connect(MONGO_URI)
-    .then(async () => {
-      await seedAdmin();
+  try {
+    await mongoose.connect(MONGO_URI);
+  } catch (err) {
+    // اتصال ناموفق قبلاً فقط لاگ می‌شد و سرور هرگز بالا نمی‌آمد
+    console.error("❌ اتصال به MongoDB ناموفق بود:");
+    console.error(err.message);
+    console.error(
+      "   بک‌اند بدون دیتابیس بالا نمی‌آید. آدرس را با MONGO_URI تنظیم کنید.",
+    );
+    process.exit(1);
+  }
 
-      app.listen(PORT, () => {
-        console.log("Connected to database...");
-        console.log(`Start app on port ${PORT}...`);
-        console.log(`ℹ️  ${describeStatus()}`);
+  // خطای ساخت مدیر پیش‌فرض باید از خطای اتصال تفکیک شود؛ پیش‌تر هر دو با
+  // پیام «اتصال به MongoDB ناموفق بود» گزارش می‌شدند که گمراه‌کننده بود.
+  try {
+    await seedAdmin();
+  } catch (err) {
+    console.error("❌ ساخت مدیر پیش‌فرض ناموفق بود:");
+    console.error(err.message);
+    process.exit(1);
+  }
 
-        if (isUsingDefaultSecret()) {
-          console.warn(
-            "⚠️  JWT_SECRET تنظیم نشده و از کلید پیش‌فرض توسعه استفاده می‌شود. " +
-              "در پروداکشن حتماً یک کلید تصادفی طولانی تنظیم کنید.",
-          );
-        }
-      });
-    })
-    .catch((err) => {
-      // اتصال ناموفق قبلاً فقط لاگ می‌شد و سرور هرگز بالا نمی‌آمد
-      console.error("❌ اتصال به MongoDB ناموفق بود:");
-      console.error(err.message);
-      console.error(
-        "   بک‌اند بدون دیتابیس بالا نمی‌آید. آدرس را با MONGO_URI تنظیم کنید.",
+  app.listen(PORT, () => {
+    console.log("Connected to database...");
+    console.log(`Start app on port ${PORT}...`);
+    console.log(`ℹ️  ${describeStatus()}`);
+
+    if (isUsingDefaultSecret()) {
+      console.warn(
+        "⚠️  JWT_SECRET تنظیم نشده و از کلید پیش‌فرض توسعه استفاده می‌شود. " +
+          "در پروداکشن حتماً یک کلید تصادفی طولانی تنظیم کنید.",
       );
-      process.exit(1);
-    });
+    }
+  });
 };
 
 if (require.main === module) {

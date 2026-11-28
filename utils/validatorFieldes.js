@@ -87,6 +87,13 @@ exports.validateAddTrip = [
     .notEmpty()
     .withMessage("وارد کردن شماره اتوبوس الزامی هست"),
 
+  // اختیاری است (مدل پیش‌فرض VIP دارد) ولی اگر فرستاده شود باید معتبر باشد
+  body("busType")
+    .optional({ values: "falsy" })
+    .trim()
+    .isIn(["VIP", "معمولی"])
+    .withMessage("نوع اتوبوس باید VIP یا معمولی باشد."),
+
   body("price")
     .notEmpty()
     .withMessage("قیمت الزامی است.")

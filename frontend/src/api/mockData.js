@@ -104,7 +104,7 @@ export const addMockTrip = (payload) => {
   const trip = {
     _id: `mock-trip-${mockSeq}`,
     busNumber: payload.busNumber,
-    busType: "VIP",
+    busType: payload.busType || "VIP",
     origin: payload.origin,
     destination: payload.destination,
     departureTime: payload.departureTime || null,

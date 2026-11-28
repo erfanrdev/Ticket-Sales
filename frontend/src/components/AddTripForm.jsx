@@ -43,6 +43,7 @@ export default function AddTripForm({ onAdded }) {
     origin: "",
     destination: "",
     busNumber: "",
+    busType: "VIP",
     price: "",
     totalSeats: "25",
     year: String(today.jy),
@@ -105,6 +106,7 @@ export default function AddTripForm({ onAdded }) {
         origin: form.origin.trim(),
         destination: form.destination.trim(),
         busNumber: form.busNumber.trim(),
+        busType: form.busType,
         price,
         totalSeats,
         departureShamsi,
@@ -144,6 +146,13 @@ export default function AddTripForm({ onAdded }) {
         <label className="field">
           <span>شماره اتوبوس *</span>
           <input type="text" value={form.busNumber} onChange={set("busNumber")} placeholder="ایران‌پیما ۴۵" />
+        </label>
+        <label className="field">
+          <span>نوع اتوبوس</span>
+          <select value={form.busType} onChange={set("busType")}>
+            <option value="VIP">VIP</option>
+            <option value="معمولی">معمولی</option>
+          </select>
         </label>
         <label className="field">
           <span>قیمت هر نفر (تومان) *</span>
