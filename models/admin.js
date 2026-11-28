@@ -15,8 +15,8 @@ adminSchema.pre("save", async function () {
   this.password = await bcrypt.hash(this.password, 10);
 });
 
-adminSchema.methods.comparePassword = function (candidatePassword) {
-  return bcrypt.compare(candidatePassword, this.password);
-};
+// مقایسه رمز عمداً روی مدل تعریف نشده است: بررسی ورود در
+// controllers/authController.js انجام می‌شود تا در نبود مدیر هم یک مقایسه
+// bcrypt با هش ساختگی صورت گیرد و زمان پاسخ، وجود نام کاربری را لو ندهد.
 
 module.exports = mongoose.model("Admin", adminSchema);

@@ -229,6 +229,29 @@ export async function login(username, password) {
   }
 }
 
+// GET /auth/me — اعتبارسنجی توکن ذخیره‌شده هنگام بارگذاری اپ.
+// در حالت نمایشی هر توکنی معتبر فرض می‌شود تا ورود دمو کار کند.
+export async function verifySession() {
+  const token = localStorage.getItem("ticketban_token");
+  if (!token) return null;
+
+  try {
+    const body = await request("/auth/me");
+    return body?.data?.admin || { username: "admin" };
+  } catch (err) {
+    if (err.networkError) {
+      setDemoMode();
+      try {
+        return JSON.parse(localStorage.getItem("ticketban_admin") || "null");
+      } catch {
+        return null;
+      }
+    }
+    if (err.status === 401) return null; // توکن منقضی یا نامعتبر
+    throw err;
+  }
+}
+
 // GET /admin/trips  (نیاز به ورود مدیر دارد)
 export async function getAdminTrips() {
   try {

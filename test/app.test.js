@@ -193,6 +193,45 @@ test("POST /admin/add بدون توکن 401 می‌دهد و هرگز به کن�
   assert.equal(controllerCalled, false);
 });
 
+test("GET /auth/me با توکن معتبر اطلاعات مدیر را برمی‌گرداند", async (t) => {
+  const server = await startServer();
+  t.after(() => stopServer(server));
+
+  const res = await fetch(`${baseUrl(server)}/auth/me`, {
+    headers: { Authorization: `Bearer ${validToken()}` },
+  });
+  const body = await res.json();
+
+  assert.equal(res.status, 200);
+  assert.equal(body.success, true);
+  assert.equal(body.data.admin.username, "admin");
+});
+
+test("GET /auth/me با توکن منقضی 401 می‌دهد", async (t) => {
+  const server = await startServer();
+  t.after(() => stopServer(server));
+
+  const expired = jwt.sign({ id: "x", username: "admin" }, JWT_SECRET, {
+    expiresIn: "-1s",
+  });
+
+  const res = await fetch(`${baseUrl(server)}/auth/me`, {
+    headers: { Authorization: `Bearer ${expired}` },
+  });
+  const body = await res.json();
+
+  assert.equal(res.status, 401);
+  assert.equal(body.success, false);
+});
+
+test("GET /auth/me بدون توکن 401 می‌دهد", async (t) => {
+  const server = await startServer();
+  t.after(() => stopServer(server));
+
+  const res = await fetch(`${baseUrl(server)}/auth/me`);
+  assert.equal(res.status, 401);
+});
+
 test("POST /trips با بدنه نامعتبر 422 می‌دهد (بدون نیاز به دیتابیس)", async (t) => {
   const server = await startServer();
   t.after(() => stopServer(server));

@@ -52,3 +52,13 @@ exports.login = async (req, res) => {
     });
   }
 };
+
+// اعتبارسنجی توکن ذخیره‌شده در مرورگر؛ اگر 401 برگردد یعنی منقضی یا نامعتبر است
+exports.me = async (req, res) => {
+  res.status(200).json({
+    success: true,
+    data: {
+      admin: { id: req.admin?.id, username: req.admin?.username },
+    },
+  });
+};

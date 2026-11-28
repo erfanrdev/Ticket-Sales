@@ -37,7 +37,7 @@ cd frontend && npm install && npm run dev    # پورت 5173
 ## تست
 
 ```bash
-npm test                      # ۸۳ تست بک‌اند
+npm test                      # ۸۶ تست بک‌اند
 cd frontend && npm test       # ۲۰ تست فرانت
 ```
 
@@ -90,6 +90,7 @@ PAYMENT_CALLBACK_URL=http://localhost:5173/payment-result npm start
 | `POST` | `/trips?tripId=<id>` | رزرو صندلی و دریافت لینک پرداخت | — |
 | `GET` | `/trips/checkPayment?Authority=&Status=` | تأیید پرداخت و صدور بلیط | — |
 | `POST` | `/auth/login` | ورود مدیر و دریافت JWT | — |
+| `GET` | `/auth/me` | اعتبارسنجی توکن جاری و دریافت اطلاعات مدیر | ✅ |
 | `GET` | `/admin/trips` | همه سفرها با آمار صندلی | ✅ |
 | `POST` | `/admin/add` | افزودن سفر | ✅ |
 | `DELETE` | `/admin/trips/:id` | حذف سفر و رکوردهای مرتبط (اگر بلیط صادرشده داشته باشد، بدون `?force=true` با 409 رد می‌شود) | ✅ |
