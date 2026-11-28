@@ -28,7 +28,7 @@ npm run dev          # روی پورت 5173
 ## تست
 
 ```bash
-npm test            # در ریشه ریپو: ۷۳ تست بک‌اند
+npm test            # در ریشه ریپو: ۸۰ تست بک‌اند
 cd frontend && npm test   # ۲۰ تست فرانت
 ```
 

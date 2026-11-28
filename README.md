@@ -37,7 +37,7 @@ cd frontend && npm install && npm run dev    # پورت 5173
 ## تست
 
 ```bash
-npm test                      # ۷۳ تست بک‌اند
+npm test                      # ۸۰ تست بک‌اند
 cd frontend && npm test       # ۲۰ تست فرانت
 ```
 
@@ -72,6 +72,8 @@ cd frontend && npm test       # ۲۰ تست فرانت
 | `ZARINPAL_SANDBOX` | `true` | `false` برای درگاه واقعی |
 | `PAYMENT_CALLBACK_URL` | `http://localhost:3000/trips/checkPayment` | بازگشت از درگاه |
 | `CORS_ORIGIN` | همه مجاز | مبدأ‌های مجاز، جداشده با ویرگول |
+| `LOGIN_RATE_MAX` | `5` | حداکثر تلاش ناموفق ورود در هر پنجره |
+| `LOGIN_RATE_WINDOW_MS` | `900000` | طول پنجره محدودسازی (۱۵ دقیقه) |
 
 برای اتصال فرانت به درگاه پرداخت:
 
@@ -112,6 +114,13 @@ PAYMENT_CALLBACK_URL=http://localhost:5173/payment-result npm start
   توکن از هم واگرا نشوند.
 - ورودی کاربر پیش از قرار گرفتن در `$regex` فرار (escape) می‌شود.
 - فیلدهای ارسالی مسافر پیش از ذخیره پاک‌سازی می‌شوند (جلوگیری از mass assignment).
+- تلاش‌های ناموفق ورود محدود می‌شوند (`middleware/rateLimit.js`) تا از brute-force
+  جلوگیری شود؛ پس از ۵ تلاش ناموفق، پاسخ 429 با هدر `Retry-After` برگردانده می‌شود
+  و ورود موفق شمارنده را صفر می‌کند.
 - در پروداکشن حتماً `JWT_SECRET`، `ADMIN_PASSWORD` و `CORS_ORIGIN` را تنظیم کنید.
+
+> محدودساز نرخ در حافظه‌ی همان پروسه نگه داشته می‌شود. اگر بک‌اند را با چند
+> نمونه (multi-instance) اجرا می‌کنید، برای شمارش مشترک به یک ذخیره‌ساز مشترک
+> مثل Redis نیاز دارید.
 
 مستندات تفصیلی فرانت‌اند در [`frontend/README.md`](frontend/README.md).
