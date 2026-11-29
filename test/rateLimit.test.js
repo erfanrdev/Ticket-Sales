@@ -51,21 +51,20 @@ test("createLoginLimiter تا رسیدن به آستانه اجازه می‌د�
       nextCalled = true;
     });
     if (nextCalled) {
-      // شبیه‌سازی پاسخ کنترلر
       res.statusCode = statusCode;
       res.json({ success: statusCode < 400 });
     }
     return { res, nextCalled };
   };
 
-  // سه تلاش ناموفق مجاز است
+  // Three failed attempts are allowed
   for (let i = 0; i < 3; i += 1) {
     const { nextCalled, res } = attempt("1.2.3.4");
     assert.equal(nextCalled, true, `تلاش ${i + 1} باید اجازه می‌گرفت`);
     assert.equal(res.statusCode, 401);
   }
 
-  // تلاش چهارم باید بسته شود
+  // The fourth attempt must be blocked
   const blocked = attempt("1.2.3.4");
   assert.equal(blocked.nextCalled, false, "باید مسدود می‌شد");
   assert.equal(blocked.res.statusCode, 429);
@@ -144,7 +143,7 @@ test("POST /auth/login با رمز اشتباه 401 می‌دهد", async (t) =>
   const server = await startServer();
   t.after(() => stopServer(server));
 
-  // مدیر پیدا نمی‌شود؛ مسیر مقایسه با هش ساختگی طی می‌شود
+  // Admin is not found; the dummy-hash comparison path is taken
   t.mock.method(Admin, "findOne", () => Promise.resolve(null));
 
   const res = await postLogin(server);
@@ -161,12 +160,12 @@ test("POST /auth/login پس از تلاش‌های زیاد 429 می‌دهد", 
 
   t.mock.method(Admin, "findOne", () => Promise.resolve(null));
 
-  // نمونه سراسری محدودساز را پاک می‌کنیم تا از حالت تست قبلی اثر نگیرد
+  // Reset the shared limiter instance so the previous test does not leak in
   const { loginLimiter } = require("../middleware/rateLimit");
   loginLimiter.reset();
   t.after(() => loginLimiter.reset());
 
-  // آستانه پیش‌فرض ۵ است؛ شش تلاش انجام می‌دهیم
+  // The default threshold is 5, so six attempts are made
   let lastStatus = null;
   for (let i = 0; i < 6; i += 1) {
     const res = await postLogin(server);
@@ -211,13 +210,13 @@ test("پشت NAT مشترک، تلاش‌های ناموفق یک کاربر د�
     return nextCalled;
   };
 
-  // دو تلاش ناموفق برای alice (آستانه = ۲)
+  // Two failed attempts for alice (threshold = 2)
   assert.equal(attempt("alice"), true);
   assert.equal(attempt("alice"), true);
-  // تلاش سوم alice مسدود می‌شود
+  // alice's third attempt is blocked
   assert.equal(attempt("alice"), false, "alice باید قفل می‌شد");
 
-  // ولی bob از همان IP همچنان می‌تواند تلاش کند
+  // but bob from the same IP can still try
   assert.equal(attempt("bob"), true, "bob نباید به‌خاطر alice قفل شود");
 });
 

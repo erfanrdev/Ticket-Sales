@@ -38,7 +38,7 @@ test("toFaDigits فقط رقم‌ها را فارسی می‌کند و ساخت�
 });
 
 test("formatId شناسه‌ها را بدون جداکننده هزارگان و با حفظ صفر اول نشان می‌دهد", () => {
-  // باگ قبلی: toFaNumber شماره موبایل را به «۹٬۱۲۳٬۴۵۶٬۷۸۹» تبدیل می‌کرد
+  // Previous bug: toFaNumber turned a mobile number into a thousands-separated value
   assert.equal(formatId("09123456789"), "۰۹۱۲۳۴۵۶۷۸۹");
   assert.equal(formatId("123456789012"), "۱۲۳۴۵۶۷۸۹۰۱۲");
   assert.equal(formatId(""), "—");
@@ -49,7 +49,7 @@ test("formatPrice واحد تومان را اضافه می‌کند", () => {
 });
 
 test("splitShamsiDateTime صفر اول ماه و روز را حفظ می‌کند", () => {
-  // باگ قبلی: «1404/09/08» به «۱۴۰۴ / ۹ / ۸» تبدیل می‌شد
+  // Previous bug: "1404/09/08" lost its leading zeros and became "1404 / 9 / 8"
   const { date, time } = splitShamsiDateTime("1404/09/08 21:30:00");
   assert.equal(date, "۱۴۰۴/۰۹/۰۸");
   assert.equal(time, "۲۱:۳۰");

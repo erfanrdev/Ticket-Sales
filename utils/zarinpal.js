@@ -1,18 +1,18 @@
 const ZarinpalCheckout = require("zarinpal-checkout");
 
-// شناسه پذیرنده از محیط خوانده می‌شود؛ مقدار پیش‌فرض فقط برای توسعه است
-// و در پروداکشن حتماً باید با ZARINPAL_MERCHANT_ID جایگزین شود.
+// The merchant ID comes from the environment; the default is for development
+// only and must be replaced with ZARINPAL_MERCHANT_ID in production.
 const PLACEHOLDER_MERCHANT_ID = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
 
 const merchantId =
   process.env.ZARINPAL_MERCHANT_ID || PLACEHOLDER_MERCHANT_ID;
 
-// «sandbox» یعنی درگاه آزمایشی. در پروداکشن باید غیرفعال باشد.
+// "sandbox" means the test gateway; it must be off in production
 const isSandbox =
   String(process.env.ZARINPAL_SANDBOX ?? "true").toLowerCase() !== "false";
 
-// اگر شناسه پذیرنده طول نامعتبر داشته باشد، کتابخانه در زمان ساخت خطا می‌دهد.
-// اینجا آن را کنترل می‌کنیم تا سرور با پیام روشن متوقف شود نه با خطای مبهم.
+// If the merchant ID has an invalid length the library throws at construction.
+// It is checked here so the server stops with a clear message, not an obscure one.
 let zarinpal = null;
 let configError = "";
 

@@ -1,9 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// در حالت توسعه، درخواست‌های API به بک‌اند (پورت 3000) پروکسی می‌شوند.
-// توجه: مسیر صفحه‌ی داشبورد هم /admin است، پس پروکسی /admin فقط برای
-// مسیرهای API (trips و add) فعال است تا با روت SPA تداخل نکند.
+// In development, API requests are proxied to the backend (port 3000).
+// Note: the dashboard page route is also /admin, so the /admin proxy is enabled
+// only for the API paths (trips and add) to avoid clashing with the SPA route.
 export default defineConfig({
   plugins: [react()],
   server: {

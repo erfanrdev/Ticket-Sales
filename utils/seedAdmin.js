@@ -1,8 +1,8 @@
 const Admin = require("../models/admin");
 
-// اگر هیچ مدیری وجود نداشته باشد، یک مدیر پیش‌فرض می‌سازد.
-// نام کاربری و رمز عبور از متغیرهای محیطی خوانده می‌شوند:
-//   ADMIN_USERNAME (پیش‌فرض: admin) و ADMIN_PASSWORD (پیش‌فرض: admin123)
+// Creates a default admin when none exists.
+// Username and password come from the environment:
+//   ADMIN_USERNAME (default: admin) and ADMIN_PASSWORD (default: admin123)
 const seedAdmin = async () => {
   const count = await Admin.countDocuments();
   if (count === 0) {

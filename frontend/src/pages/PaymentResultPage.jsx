@@ -13,7 +13,7 @@ import {
   resolvePaymentView,
 } from "../utils/paymentResult";
 
-// لحن هر حالت به کلاس CSS متناظرش نگاشت می‌شود
+// Each state's tone maps to its CSS class
 const TONE_CLASS = {
   success: "result-success",
   danger: "result-failed",
@@ -24,10 +24,11 @@ const TONE_CLASS = {
 const REFUND_HINT =
   "اگر مبلغی از حساب شما کسر شده است، حداکثر تا ۷۲ ساعت آینده به‌صورت خودکار به حساب بازمی‌گردد.";
 
-// رسید بلیط: مسیر، زمان حرکت، صندلی‌ها به‌همراه مشخصات هر مسافر، مبلغ و کد پیگیری
+// Ticket receipt: route, departure time, seats with each passenger's details,
+// amount and tracking code
 function Receipt({ receipt }) {
-  // از همان تابع مشترک و تست‌شده‌ی بقیه‌ی اپ استفاده می‌شود تا منطق تاریخ
-  // در دو جای مختلف واگرا نشود (جداکننده واقعی API اسلش است: 1404/09/08)
+  // Uses the same shared, tested function as the rest of the app so the date logic
+  // cannot diverge in two places (the real API separator is a slash: 1404/09/08)
   const { date, time } = splitShamsiDateTime(receipt.departureTimeShamsi);
   const hasDeparture = Boolean(receipt.departureTimeShamsi);
 
@@ -106,10 +107,10 @@ function Receipt({ receipt }) {
   );
 }
 
-// این صفحه مقصد بازگشت از درگاه پرداخت (زرین‌پال) است.
-// آدرس برگشت در بک‌اند از PAYMENT_CALLBACK_URL خوانده می‌شود و به‌صورت پیش‌فرض
-// همین صفحه است؛ اگر کسی مستقیماً آدرس API را در مرورگر باز کند، بک‌اند او را
-// به این صفحه هدایت می‌کند.
+// This page is where the payment gateway (Zarinpal) returns the user.
+// The return URL is read from PAYMENT_CALLBACK_URL on the backend and defaults
+// to this page; if someone opens the API URL directly in a browser the backend
+// redirects them here.
 export default function PaymentResultPage() {
   const [searchParams] = useSearchParams();
   const authority = searchParams.get("Authority");
@@ -124,8 +125,8 @@ export default function PaymentResultPage() {
     let cancelled = false;
 
     const run = async () => {
-      // بدون Authority یا وقتی کاربر در درگاه لغو کرده، درخواستی به سرور نمی‌رود:
-      // در هر دو حالت بلیطی صادر نمی‌شود و نتیجه از قبل معلوم است.
+      // With no Authority, or when the user cancelled at the gateway, no request is
+      // sent: in both cases no ticket is issued and the outcome is already known.
       if (!authority || isCancelledAtGateway(status)) {
         setState({
           loading: false,

@@ -23,7 +23,6 @@ export default function HomePage() {
     }
   };
 
-  // در بارگذاری اولیه همه سفرها را نشان بده
   useEffect(() => {
     runSearch({});
     // eslint-disable-next-line react-hooks/exhaustive-deps

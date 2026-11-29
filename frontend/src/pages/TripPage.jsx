@@ -19,8 +19,8 @@ export default function TripPage() {
   const [serverError, setServerError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // سفر تازه را برمی‌گرداند تا فراخوان‌کننده بتواند بدون وابستگی به
-  // state (که در همان لحظه هنوز به‌روز نشده) تصمیم بگیرد.
+  // Returns the fresh trip so the caller can decide without depending on state
+  // (which is not updated yet at that moment).
   const loadTrip = useCallback(async () => {
     setLoadingTrip(true);
     try {
@@ -28,7 +28,7 @@ export default function TripPage() {
       if (fresh) setTrip(fresh);
       return fresh;
     } catch {
-      // اگر رفرش ناموفق بود، همان داده قبلی را نگه می‌داریم
+      // If the refresh failed, keep the previous data
       return null;
     } finally {
       setLoadingTrip(false);
@@ -61,7 +61,6 @@ export default function TripPage() {
     e.preventDefault();
     setServerError("");
 
-    // ولیدیشن سمت کلاینت
     const errors = {};
     const buyerError = validateBuyerMobile(buyerMobile);
     if (buyerError) errors.buyerMobile = buyerError;
@@ -93,19 +92,19 @@ export default function TripPage() {
       const body = await reserveSeats(trip._id, payload);
       const paymentUrl = body?.data?.paymentUrl;
       if (!paymentUrl) throw new Error("لینک پرداخت از سرور دریافت نشد.");
-      // انتقال به درگاه پرداخت (زرین‌پال)
+      // Redirect to the payment gateway (Zarinpal)
       window.location.href = paymentUrl;
     } catch (err) {
       if (err.status === 409) {
         setServerError(`${err.message} لطفاً صندلی‌ها را دوباره بررسی کنید.`);
-        // از داده تازه استفاده می‌کنیم، نه state کهنه‌ی این closure
+        // Use the fresh data, not this closure's stale state
         const fresh = await loadTrip();
         const seatsNow = fresh?.seats || trip?.seats || [];
         setSelectedSeats((prev) => {
           const stillAvailable = prev.filter(
             (n) => seatsNow.find((s) => s.seatNumber === n)?.status === "available",
           );
-          // فرم مسافران صندلی‌های حذف‌شده هم پاک شود
+          // Also drop the passengers of seats that were removed from the form
           setPassengers((p) => {
             const next = { ...p };
             prev.forEach((n) => {

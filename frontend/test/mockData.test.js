@@ -47,7 +47,7 @@ test("addMockTrip با departureShamsi سفر می‌سازد و به لیست �
   assert.equal(trip.availableSeats, 3);
   assert.ok(trip.seats.every((s) => s.status === "available"));
 
-  // در جستجوی نمایشی هم دیده شود
+  // so it also shows up in the demo search
   assert.ok(mockSearch({ origin: "رشت" }).some((t) => t._id === trip._id));
 
   removeMockTrip(trip._id);

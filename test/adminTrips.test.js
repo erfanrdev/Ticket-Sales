@@ -26,7 +26,7 @@ const token = () =>
 
 const authHeaders = () => ({ Authorization: `Bearer ${token()}` });
 
-// ---------- حذف سفر ----------
+// ---------- Deleting a trip ----------
 
 test("DELETE با شناسه نامعتبر 400 می‌دهد", async (t) => {
   const server = await startServer();
@@ -147,7 +147,7 @@ test("DELETE سفر بدون بلیط صادرشده بی‌نیاز به force 
   assert.equal(body.message, "سفر حذف شد.");
 });
 
-// ---------- افزودن سفر ----------
+// ---------- Adding a trip ----------
 
 const futureShamsi = () => {
   const moment = require("moment-jalaali");
@@ -211,7 +211,7 @@ test("POST /admin/add با departureShamsi سفر می‌سازد و 201 می‌
   assert.equal(body.data.bookedSeats, 0);
   assert.match(body.data.departureTimeShamsi, /^\d{4}\/\d{2}\/\d{2} 21:30:00$/);
 
-  // ساعت ذخیره‌شده باید معادل ۲۱:۳۰ تهران باشد نه منطقه زمانی سرور
+  // The stored time must equal 21:30 in Tehran, not in the server's timezone
   const stored = capture.doc.departureTime;
   const tehranWallClock = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Tehran",

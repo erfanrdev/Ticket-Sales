@@ -15,13 +15,13 @@ export function AuthProvider({ children }) {
     }
   });
 
-  // تا پیش از اعتبارسنجی توکنِ ذخیره‌شده، وضعیت «در حال بررسی» است تا
-  // داشبورد با توکن منقضی لحظه‌ای رندر نشود و بعد به /login پرتاب شود.
+  // Until the stored token is validated the state is "checking", so the dashboard
+  // is not rendered for a moment with an expired token and then bounced to /login.
   const [checkingStoredSession, setCheckingStoredSession] = useState(
     () => Boolean(localStorage.getItem("ticketban_token")),
   );
 
-  // توکن localStorage ممکن است منقضی یا نامعتبر باشد؛ باید سمت سرور سنجیده شود
+  // A localStorage token may be expired or invalid; it must be checked server-side
   useEffect(() => {
     let cancelled = false;
 
@@ -43,8 +43,8 @@ export function AuthProvider({ children }) {
           setAdmin(validAdmin);
         }
       } catch {
-        // خطای غیرمنتظره (مثلاً ۵۰۰) نباید کاربر را بیرون بیندازد؛
-        // داشبورد هنگام دریافت داده دوباره ۴۰۱ را بررسی می‌کند.
+        // An unexpected error (e.g. 500) must not log the user out;
+        // the dashboard checks for 401 again when it fetches data.
       } finally {
         if (!cancelled) setCheckingStoredSession(false);
       }
@@ -62,7 +62,7 @@ export function AuthProvider({ children }) {
     const newToken = body?.data?.token;
     const newAdmin = body?.data?.admin;
 
-    // اگر سرور پاسخ 200 بدهد ولی توکن نفرستد، نباید وضعیت «واردشده» جعل شود
+    // If the server answers 200 but sends no token, "logged in" must not be faked
     if (!newToken) {
       const err = new Error("پاسخ سرور معتبر نبود: توکن ورود دریافت نشد.");
       err.status = 502;

@@ -3,8 +3,8 @@ const bcrypt = require("bcryptjs");
 const Admin = require("../models/admin");
 const { JWT_SECRET, TOKEN_TTL } = require("../utils/jwtConfig");
 
-// هش نمونه برای اینکه وقتی کاربر وجود ندارد هم یک مقایسه bcrypt انجام شود؛
-// در غیر این صورت پاسخ‌ها از نظر زمانی قابل تفکیک بودند (شمارش نام کاربری).
+// Dummy hash so a missing user still costs one bcrypt comparison;
+// otherwise responses were distinguishable by timing (username enumeration).
 const DUMMY_HASH = bcrypt.hashSync("dummy-password-for-timing", 10);
 
 exports.login = async (req, res) => {
@@ -53,7 +53,7 @@ exports.login = async (req, res) => {
   }
 };
 
-// اعتبارسنجی توکن ذخیره‌شده در مرورگر؛ اگر 401 برگردد یعنی منقضی یا نامعتبر است
+// Validate the token stored in the browser; a 401 means expired or invalid
 exports.me = async (req, res) => {
   res.status(200).json({
     success: true,

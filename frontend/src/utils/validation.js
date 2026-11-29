@@ -1,8 +1,8 @@
-// ولیدیشن‌های سمت کلاینت — دقیقاً مطابق قوانین بک‌اند (utils/validatorFieldes.js)
+// Client-side validation - exactly mirroring the backend rules (utils/validatorFieldes.js)
 
 export const isValidMobile = (mobile) => /^09\d{9}$/.test(String(mobile || "").trim());
 
-// الگوریتم بررسی کد ملی (همان الگوریتم بک‌اند)
+// National code checksum (the same algorithm as the backend)
 export const isValidNationalCode = (code) => {
   const value = String(code || "").trim();
   if (!/^\d{10}$/.test(value)) return false;
@@ -18,7 +18,7 @@ export const isValidNationalCode = (code) => {
   return remainder < 2 ? checkDigit === remainder : checkDigit === 11 - remainder;
 };
 
-// اعتبارسنجی یک مسافر؛ خروجی: آبجکت خطاها { field: message }
+// Validate one passenger; returns an errors object { field: message }
 export const validatePassenger = (passenger) => {
   const errors = {};
   if (!passenger.fullName?.trim()) errors.fullName = "نام و نام خانوادگی الزامی است.";
@@ -39,5 +39,5 @@ export const validateBuyerMobile = (buyerMobile) => {
   return "";
 };
 
-// تاریخ شمسی برای جستجو: jYYYY/jMM/jDD مثل 1404/09/07
+// Jalali date for search: jYYYY/jMM/jDD such as 1404/09/07
 export const isValidShamsiDate = (date) => /^\d{4}\/\d{1,2}\/\d{1,2}$/.test(String(date || "").trim());

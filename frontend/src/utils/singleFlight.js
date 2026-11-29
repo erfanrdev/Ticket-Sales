@@ -1,12 +1,12 @@
-// اجرای یک‌بارمصرفِ یک تابع ناهمگام برای یک کلید مشخص.
+// Run an async function at most once per key while a call is in flight.
 //
-// تأیید پرداخت یک عملیات «یک‌بار مصرف» است: رزرو را CONFIRMED و بلیط صادر
-// می‌کند. در حالت StrictMode ری‌اکت ۱۸، افکت‌ها عمداً دوبار اجرا می‌شوند و
-// بدون این محافظ دو درخواست به سرور می‌رفت که دومی رزرو را «پیش‌تر تأییدشده»
-// پیدا می‌کرد و صفحه به‌جای رسید، پیام خطا نشان می‌داد.
+// Payment verification is a one-shot operation: it confirms the reservation and
+// issues tickets. React 18 StrictMode deliberately runs effects twice, so without
+// this guard two requests would be sent; the second would find the reservation
+// already confirmed and the page would show an error instead of the receipt.
 //
-// دو فراخوانی هم‌زمان با کلید یکسان، همان یک Promise را دریافت می‌کنند؛
-// پس از settle شدن، کلید پاک می‌شود تا تلاش دوباره‌ی واقعی کاربر کار کند.
+// Two concurrent calls with the same key get the very same Promise; once it
+// settles the key is released so a real user retry works.
 export function createSingleFlight() {
   const inflight = new Map();
 

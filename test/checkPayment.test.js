@@ -8,7 +8,7 @@ const Trip = require("../models/trip");
 const Ticket = require("../models/ticket");
 const zarinpalModule = require("../utils/zarinpal");
 
-// کنترلر همان نمونه کلاینت را نگه می‌دارد، پس mock روی متد آن مؤثر است
+// The controller keeps the same client instance, so mocking its method works
 const zarinpal = zarinpalModule.zarinpal;
 
 const startServer = () =>
@@ -48,8 +48,8 @@ test("پرداخت ناموفق در درگاه هیچ بلیطی صادر نم�
   const reservation = fakeReservation();
   t.mock.method(Reservation, "findOne", () => Promise.resolve(reservation));
 
-  // کتابخانه همیشه آبجکت برمی‌گرداند؛ قبلاً همین باعث می‌شد پرداخت ناموفق
-  // به‌عنوان موفق تلقی شود چون فقط «!result» بررسی می‌شد.
+  // The library always returns an object; this used to make a failed payment
+  // count as successful because only "!result" was checked.
   t.mock.method(zarinpal, "PaymentVerification", () =>
     Promise.resolve({ status: -1, message: "پرداخت ناموفق" }),
   );
@@ -85,7 +85,7 @@ test("پرداخت موفق بلیط صادر می‌کند و قیمت هر ب�
   const reservation = fakeReservation();
   t.mock.method(Reservation, "findOne", () => Promise.resolve(reservation));
 
-  // کنترلر به شکل زنجیره‌ای .session() صدا می‌کند، پس موک هم باید Query-مانند باشد
+  // The controller chains .session(), so the mock must be Query-like
   t.mock.method(Reservation, "findById", () => ({
     session: () => Promise.resolve(reservation),
   }));
@@ -94,7 +94,7 @@ test("پرداخت موفق بلیط صادر می‌کند و قیمت هر ب�
     Promise.resolve({ status: 100, refId: 987654321, cardPan: "6037****1234" }),
   );
 
-  // تراکنش ساختگی: تابع را مستقیم اجرا می‌کند
+  // Fake transaction: runs the function directly
   t.mock.method(mongoose, "startSession", () =>
     Promise.resolve({
       withTransaction: async (fn) => fn(),
@@ -124,7 +124,7 @@ test("پرداخت موفق بلیط صادر می‌کند و قیمت هر ب�
   assert.equal(body.success, true);
   assert.equal(body.data.refId, 987654321);
 
-  // باگ قبلی: price برابر totalAmount کل رزرو بود (۲٬۵۵۰٬۰۰۰ برای هر بلیط)
+  // Previous bug: price equalled the whole reservation total (2,550,000 per ticket)
   assert.ok(insertedTickets, "بلیط‌ها باید ساخته می‌شدند");
   assert.equal(insertedTickets.length, 3);
   assert.equal(insertedTickets[0].price, 850000);
@@ -133,7 +133,6 @@ test("پرداخت موفق بلیط صادر می‌کند و قیمت هر ب�
     "قیمت هر بلیط باید سهم یک صندلی باشد",
   );
 
-  // اطلاعات رسید باید کامل برگردد
   assert.equal(body.data.trip.origin, "تهران");
   assert.equal(body.data.trip.destination, "مشهد");
   assert.equal(body.data.trip.departureTimeShamsi, "1404/09/08 21:30:00");
@@ -197,9 +196,9 @@ test("تأیید تکراری رزرو CONFIRMED همان رسید را برمی
   const server = await startServer();
   t.after(() => stopServer(server));
 
-  // باگ گزارش‌شده: فرانت در حالت StrictMode دو درخواست می‌فرستاد؛ اولی بلیط را
-  // صادر می‌کرد و دومی 409 می‌گرفت، پس کاربر به‌جای رسید، پیام «پیش‌تر صادر
-  // شده» را بدون هیچ رسیدی می‌دید.
+  // Reported bug: in StrictMode the frontend sent two requests; the first issued
+  // the ticket and the second got 409, so the user saw "already issued" with no
+  // receipt at all.
   const confirmed = fakeReservation();
   confirmed.status = "CONFIRMED";
   confirmed.expiresAt = null;
@@ -235,11 +234,11 @@ test("تأیید تکراری رزرو CONFIRMED همان رسید را برمی
   assert.equal(body.success, true);
   assert.equal(body.data.alreadyConfirmed, true);
 
-  // نه بلیط دوباره صادر می‌شود و نه بی‌جهت به درگاه درخواست می‌رود
+  // No extra ticket is issued and the gateway is not called needlessly
   assert.equal(ticketInserted, false, "بلیط نباید دوباره صادر می‌شد");
   assert.equal(gatewayCalled, false, "درگاه نباید دوبار صدا زده می‌شد");
 
-  // رسید باید کامل باشد تا صفحه همان رسید قبلی را نشان دهد
+  // The receipt must be complete so the page shows the same receipt as before
   assert.equal(body.data.reservationId, "reservation-1");
   assert.equal(body.data.refId, "987654321");
   assert.equal(body.data.buyerMobile, "09121234567");
@@ -278,7 +277,7 @@ test("رزرو لغوشده همچنان 409 می‌گیرد (حالت موفق 
   assert.match(body.message, /CANCELLED/);
   assert.equal(ticketInserted, false);
 
-  // وضعیت در data برمی‌گردد تا فرانت پیام درست نشان دهد
+  // The status comes back in data so the frontend shows the right message
   assert.equal(body.data.status, "CANCELLED");
 });
 
@@ -307,7 +306,7 @@ test("درخواست مرورگر (HTML) به صفحه نتیجه پرداخت �
   const server = await startServer();
   t.after(() => stopServer(server));
 
-  // پیش‌تر این آدرس JSON خام برمی‌گرداند و کاربر پس از پرداخت، رسید نمی‌دید
+  // This URL used to return raw JSON, so the user saw no receipt after paying
   const res = await fetch(
     `http://127.0.0.1:${server.address().port}/trips/checkPayment?Authority=AUTH-1&Status=OK`,
     { headers: { Accept: "text/html,application/xhtml+xml" }, redirect: "manual" },
@@ -337,7 +336,7 @@ test("آدرس صفحه نتیجه از PAYMENT_RESULT_PAGE_URL خوانده م�
   );
 
   const location = new URL(res.headers.get("location"));
-  // اسلش اضافی نباید آدرس را خراب کند
+  // A trailing slash must not break the URL
   assert.equal(location.origin, "https://ticketban.example.com");
   assert.equal(location.pathname, "/payment-result");
   assert.equal(location.searchParams.get("Status"), "NOK");

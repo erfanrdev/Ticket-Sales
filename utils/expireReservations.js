@@ -4,7 +4,7 @@ const mongoose = require("mongoose");
 const Reservation = require("../models/reservation");
 const Trip = require("../models/trip");
 
-// اگر یک اجرا بیش از یک دقیقه طول بکشد، اجرای بعدی هم‌پوشانی نکند
+// Skip the next run if one takes longer than a minute, to avoid overlap
 let isRunning = false;
 
 const expireReservations = async () => {
@@ -92,7 +92,7 @@ const expireReservations = async () => {
   }
 };
 
-// زمان‌بندی از اینجا جدا شده تا در تست‌ها تایمر فعال نماند
+// Scheduling is separated out so tests do not leave a timer running
 const startExpirationScheduler = () => cron.schedule("* * * * *", expireReservations);
 
 module.exports = expireReservations;

@@ -5,7 +5,7 @@ import { getAdminTrips, deleteTrip } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { formatPrice, splitShamsiDateTime, toFaNumber } from "../utils/format";
 
-// بک‌اند تعداد آماده را می‌دهد؛ در حالت نمایشی از آرایه seats محاسبه می‌شود.
+// The backend provides the available count; in demo mode it is derived from seats.
 const countByStatus = (trip, status) =>
   (trip.seats || []).filter((s) => s.status === status).length;
 
@@ -67,7 +67,7 @@ export default function AdminDashboard() {
         return;
       }
 
-      // سفر بلیط صادرشده دارد؛ با تأیید صریح مدیر، حذف قطعی انجام می‌شود
+      // The trip has issued tickets; with the admin's explicit confirmation it is deleted
       if (err.status === 409 && err.body?.data?.requiresForce) {
         const issued = err.body.data.issuedTickets || 0;
         const confirmed = window.confirm(

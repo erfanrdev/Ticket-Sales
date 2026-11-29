@@ -1,11 +1,11 @@
-// نگاشت پاسخ بک‌اند به یک «مدل نمایش» برای صفحه نتیجه پرداخت.
+// Maps the backend response to a view model for the payment result page.
 //
-// بک‌اند برای GET /trips/checkPayment چند حالت متفاوت برمی‌گرداند
-// (200/400/402/404/409/410/500/503) و هر کدام نیاز به پیام، لحن و اقدام
-// متفاوتی دارند. این ماژول خالص است (بدون React و DOM) تا با node:test سنجیده شود.
+// GET /trips/checkPayment can return several different outcomes
+// (200/400/402/404/409/410/500/503) and each needs its own message, tone and
+// actions. This module is pure (no React, no DOM) so it can be unit-tested.
 
-// تنها در این حالت‌ها کاربر به درگاه رفته و ممکن است پول کسر شده باشد،
-// پس راهنمای بازگشت وجه لازم است.
+// Only in these states did the user reach the gateway, so money may have moved
+// and the refund hint is needed.
 const MAY_HAVE_PAID = new Set([
   "rejected", // 402 — درگاه پرداخت را تأیید نکرد
   "expired", // 410 — پرداخت بعد از پایان مهلت انجام شده
@@ -13,7 +13,7 @@ const MAY_HAVE_PAID = new Set([
   "server-error", // 500 — خطا در میانه‌ی پردازش
 ]);
 
-// تلاش دوباره فقط وقتی معنا دارد که رزرو هنوز PENDING مانده باشد
+// A retry only makes sense while the reservation is still PENDING
 const RETRYABLE = new Set(["gateway-down", "server-error"]);
 
 const VIEW_BY_KIND = {
@@ -69,8 +69,8 @@ const VIEW_BY_KIND = {
   },
 };
 
-// ساخت رسید از پاسخ موفق؛ null اگر داده‌ی کافی برای نمایش سفر نباشد.
-// بر خلاف نسخه‌ی پیشین، اطلاعات مسافران هم نگه داشته می‌شود.
+// Build the receipt from a successful response; null when there is not enough
+// data to show a trip. Unlike the previous version, passengers are kept.
 export function buildReceipt(data = {}) {
   const trip = data.trip || data;
   if (!trip?.origin || !trip?.destination) return null;
@@ -98,16 +98,16 @@ export function buildReceipt(data = {}) {
   };
 }
 
-// تشخیص اینکه آیا کاربر در درگاه پرداخت را لغو کرده است.
-// شرط دقیقاً همان شرط بک‌اند است (status !== "OK") تا نبودِ Status هم یکسان
-// رفتار شود و درخواست بی‌فایده به سرور نرود.
+// Detect whether the user cancelled at the gateway.
+// The condition is exactly the backend's (status !== "OK") so a missing Status
+// behaves the same and no pointless request is sent.
 export function isCancelledAtGateway(status) {
   return status !== "OK";
 }
 
-// در حالت نمایشی، علاوه بر DEMO-AUTHORITY هر Authority با شکل واقعی زرین‌پال
-// (شروع با A برای درگاه اصلی یا S برای سندباکس، با دست‌کم ۲۰ نویسه) پذیرفته
-// می‌شود؛ وگرنه بازگشت از درگاه واقعی بدون بک‌اند «لغو شد» نشان می‌داد.
+// In demo mode, besides DEMO-AUTHORITY any real-looking Zarinpal Authority is
+// accepted (A for live or S for sandbox, at least 20 characters); otherwise a
+// return from the real gateway without a backend showed "cancelled".
 export function isDemoVerifiable(authority, status) {
   if (status !== "OK") return false;
   if (authority === "DEMO-AUTHORITY") return true;
@@ -133,19 +133,19 @@ export function resolvePaymentView({ authority, status, httpStatus, body } = {})
     };
   };
 
-  // بدون کد Authority اصلاً قابل پیگیری نیست
+  // Without an Authority code there is nothing to look up at all
   if (!authority) return make("missing-authority");
 
-  // لغو در درگاه: پولی کسر نشده، پس راهنمای بازگشت وجه نشان داده نمی‌شود
+  // Cancelled at the gateway: no money was taken, so no refund hint is shown
   if (isCancelledAtGateway(status)) return make("cancelled");
 
   if (httpStatus === 200) {
     const receipt = buildReceipt(body?.data);
 
-    // اگر همین رزرو پیش‌تر تأیید شده باشد (رفرش صفحه، دکمه برگشت، یا فراخوانی
-    // دوباره در حالت StrictMode)، بک‌اند همان رسید را idempotent برمی‌گرداند.
-    // عبارت «پیش‌تر صادر شده» برای کاربری که همین الان پرداخت کرده گیج‌کننده
-    // است، پس رسید با همان پیام استاندارد موفقیت نمایش داده می‌شود.
+    // If this reservation was already confirmed (page refresh, back button, or a
+    // second call under StrictMode) the backend returns the same receipt
+    // idempotently. "Issued earlier" would confuse a user who just paid, so the
+    // receipt is shown with the standard success message.
     if (data.alreadyConfirmed) {
       return make("success", {
         receipt,
@@ -163,8 +163,8 @@ export function resolvePaymentView({ authority, status, httpStatus, body } = {})
   if (httpStatus === 410) return make("expired");
 
   if (httpStatus === 409) {
-    // اگر رزرو پیش‌تر CONFIRMED شده، بلیط صادر شده و این یک خطا نیست؛
-    // کاربر احتمالاً صفحه را رفرش کرده یا دوباره از درگاه برگشته است.
+    // If the reservation was confirmed earlier, the ticket exists and this is not an
+    // error; the user probably refreshed or came back from the gateway again.
     if (String(data.status || "").toUpperCase() === "CONFIRMED") {
       return make("already-confirmed");
     }
@@ -173,6 +173,6 @@ export function resolvePaymentView({ authority, status, httpStatus, body } = {})
 
   if (httpStatus === 503) return make("gateway-down");
 
-  // 400 (بدون Authority یا وضعیت نامعتبر) و هر کد ناشناخته دیگر
+  // 400 (missing Authority or invalid status) and any other unknown code
   return make("server-error");
 }

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { toJalaali } from "jalaali-js";
 import { isValidShamsiDate } from "../utils/validation";
 
-// تاریخ شمسیِ امروز بر پایه ساعت ایران — placeholder ثابت به‌مرور غلط می‌شد
+// Today's Jalali date based on Iranian time - a static placeholder went stale
 const todayShamsi = () => {
   const [gy, gm, gd] = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Tehran",
@@ -27,7 +27,7 @@ export default function SearchForm({ onSearch, loading }) {
   const [date, setDate] = useState("");
   const [error, setError] = useState("");
 
-  // هر بار رندر محاسبه نشود؛ تاریخ امروز در طول یک نشست ثابت است
+  // Not recomputed on every render; today's date is fixed for the whole session
   const today = todayShamsi();
 
   const handleSubmit = (e) => {

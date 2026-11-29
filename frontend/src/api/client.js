@@ -2,12 +2,12 @@ import { mockSearch, mockTrips, addMockTrip, removeMockTrip } from "./mockData";
 import { isDemoVerifiable } from "../utils/paymentResult";
 import { createSingleFlight } from "../utils/singleFlight";
 
-// آدرس پایه API؛ در dev از پروکسی Vite استفاده می‌شود (خالی = همان دامنه)
+// API base URL; in dev the Vite proxy is used (empty = same origin)
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
 
 let demoMode = false;
 
-// آخرین رزرو در حالت نمایشی، تا صفحه نتیجه پرداخت اطلاعات واقعی‌تری نشان دهد
+// Last reservation in demo mode, so the payment result page shows realistic data
 let demoReservation = null;
 
 const setDemoMode = () => {
@@ -52,12 +52,12 @@ async function request(path, options = {}) {
     try {
       body = JSON.parse(text);
     } catch {
-      // پاسخ JSON نیست (مثلاً خطای پروکسی وقتی بک‌اند پایین است)
+      // The response is not JSON (e.g. a proxy error while the backend is down)
       throw networkError();
     }
   }
   if (!res.ok) {
-    // پاسخ خطای خالی = بک‌اند در دسترس نیست (خطای پروکسی Vite)
+    // An empty error body means the backend is unreachable (Vite proxy error)
     if (!text) throw networkError();
     const err = new Error(body.message || "خطا در ارتباط با سرور");
     err.status = res.status;
@@ -78,7 +78,7 @@ const toQueryString = (params) => {
   return str ? `?${str}` : "";
 };
 
-// GET /trips?origin=&destination=&date=   (date با فرمت شمسی 1404/09/07)
+// GET /trips?origin=&destination=&date=   (date in Jalali format, 1404/09/07)
 export async function searchTrips(params = {}) {
   try {
     const body = await request(`/trips${toQueryString(params)}`);
@@ -92,13 +92,13 @@ export async function searchTrips(params = {}) {
   }
 }
 
-// چون بک‌اند اندپوینت تکی برای یک سفر ندارد، برای رفرش صندلی‌ها لیست را می‌گیریم
+// The backend has no single-trip endpoint, so the list is fetched to refresh seats
 export async function getTripById(tripId) {
   const trips = await searchTrips({});
   return trips.find((t) => t._id === tripId) || null;
 }
 
-// POST /trips?tripId=...  -> در صورت موفقیت paymentUrl برمی‌گردد
+// POST /trips?tripId=...  -> returns paymentUrl on success
 export async function reserveSeats(tripId, payload) {
   try {
     const body = await request(`/trips?tripId=${encodeURIComponent(tripId)}`, {
@@ -113,7 +113,7 @@ export async function reserveSeats(tripId, payload) {
       const seats = payload.seats || [];
       const totalAmount = (trip?.price || 0) * seats.length;
 
-      // صندلی‌های انتخابی در داده نمونه «فروخته‌شده» می‌شوند
+      // The selected seats become "booked" in the sample data
       if (trip) {
         seats.forEach((s) => {
           const seat = (trip.seats || []).find((x) => x.seatNumber === s.seatNumber);
@@ -129,8 +129,8 @@ export async function reserveSeats(tripId, payload) {
 
       demoReservation = {
         tripId,
-        // شکل seats دقیقاً مانند پاسخ بک‌اند: شماره صندلی + مشخصات مسافر،
-        // تا رسیدِ حالت نمایشی هم نام مسافران را نشان دهد
+        // seats has exactly the shape of the backend response (seat number + passenger
+        // details) so the demo receipt shows passenger names too
         seats: seats.map((s) => ({
           seatNumber: s.seatNumber,
           passenger: s.passenger || null,
@@ -161,8 +161,8 @@ export async function reserveSeats(tripId, payload) {
   }
 }
 
-// رسید نمونه: اگر در همین نشست رزروی انجام شده باشد از داده واقعیِ همان رزرو
-// استفاده می‌شود، وگرنه یک رسید نمونه کامل تا صفحه بدون بک‌اند هم قابل دیدن باشد.
+// Sample receipt: if a reservation was made in this session its real data is
+// used, otherwise a complete sample so the page is viewable without a backend.
 const buildDemoReceiptData = () => {
   if (demoReservation) {
     return {
@@ -213,9 +213,9 @@ const buildDemoReceiptData = () => {
 };
 
 // GET /trips/checkPayment?Authority=...&Status=...
-// تأیید پرداخت یک عملیات یک‌بارمصرف است (رزرو را CONFIRMED و بلیط صادر
-// می‌کند). StrictMode ری‌اکت ۱۸ افکت را دوبار اجرا می‌کند، پس بدون این محافظ
-// دو درخواست به سرور می‌رفت و دومی به‌جای رسید، «پیش‌تر صادر شده» می‌گرفت.
+// Payment verification is a one-shot operation (it confirms the reservation and
+// issues tickets). React 18 StrictMode runs effects twice, so without this guard
+// two requests would be sent and the second would get "already issued".
 const verifyPaymentOnce = createSingleFlight();
 
 export function checkPayment(authority, status) {
@@ -249,7 +249,7 @@ async function runCheckPayment(authority, status) {
   }
 }
 
-// POST /admin/add  (نیاز به ورود مدیر دارد)
+// POST /admin/add  (requires an authenticated admin)
 export async function addTrip(payload) {
   try {
     const body = await request("/admin/add", {
@@ -300,8 +300,8 @@ export async function login(username, password) {
   }
 }
 
-// GET /auth/me — اعتبارسنجی توکن ذخیره‌شده هنگام بارگذاری اپ.
-// در حالت نمایشی هر توکنی معتبر فرض می‌شود تا ورود دمو کار کند.
+// GET /auth/me - validate the stored token when the app loads.
+// In demo mode any token is considered valid so the demo login works.
 export async function verifySession() {
   const token = localStorage.getItem("ticketban_token");
   if (!token) return null;
@@ -323,7 +323,7 @@ export async function verifySession() {
   }
 }
 
-// GET /admin/trips  (نیاز به ورود مدیر دارد)
+// GET /admin/trips  (requires an authenticated admin)
 export async function getAdminTrips() {
   try {
     const body = await request("/admin/trips");
@@ -331,16 +331,16 @@ export async function getAdminTrips() {
   } catch (err) {
     if (err.networkError) {
       setDemoMode();
-      // کپی برمی‌گردانیم تا تغییرات بعدی (افزودن/حذف) رندر مجدد را خراب نکند
+      // A copy is returned so later mutations (add/delete) do not break re-rendering
       return [...mockTrips];
     }
     throw err;
   }
 }
 
-// DELETE /admin/trips/:id  (نیاز به ورود مدیر دارد)
-// اگر سفر بلیط صادرشده داشته باشد، بک‌اند 409 با requiresForce می‌دهد؛
-// در آن صورت باید با force=true دوباره صدا زده شود.
+// DELETE /admin/trips/:id  (requires an authenticated admin)
+// If the trip has issued tickets the backend returns 409 with requiresForce;
+// it must then be called again with force=true.
 export async function deleteTrip(id, { force = false } = {}) {
   const suffix = force ? "?force=true" : "";
   try {

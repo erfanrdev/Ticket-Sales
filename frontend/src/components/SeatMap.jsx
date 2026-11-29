@@ -2,7 +2,7 @@ import { toFaNumber } from "../utils/format";
 
 const MAX_SEATS = 4;
 
-// چیدمان صندلی‌ها: ردیف‌های ۴تایی (۲ صندلی + راهرو + ۲ صندلی)
+// Seat layout: rows of four (2 seats + aisle + 2 seats)
 export default function SeatMap({ trip, selected, onToggle }) {
   const seats = [...(trip.seats || [])].sort((a, b) => a.seatNumber - b.seatNumber);
   const rows = [];

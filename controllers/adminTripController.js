@@ -5,8 +5,8 @@ const Reservation = require("../models/reservation");
 const { validationResult } = require("express-validator");
 const { miladiToShamsi, shamsiDateTimeToUtc } = require("../utils/dateHelper");
 
-// زمان حرکت از departureShamsi (ساعت دیواری ایران) یا departureTime (ISO) خوانده می‌شود.
-// خروجی: { date, error }
+// Departure time is read from departureShamsi (Iranian wall clock) or
+// departureTime (ISO). Returns { date, error }.
 const resolveDepartureTime = ({ departureShamsi, departureTime }) => {
   if (departureShamsi) {
     const fromShamsi = shamsiDateTimeToUtc(departureShamsi);
@@ -29,7 +29,6 @@ const resolveDepartureTime = ({ departureShamsi, departureTime }) => {
   return { error: "تاریخ و ساعت حرکت الزامی است." };
 };
 
-// لیست همه سفرها برای داشبورد مدیریت
 exports.getTrips = async (req, res) => {
   try {
     const trips = await Trip.find().sort({ departureTime: 1 });
@@ -127,7 +126,7 @@ exports.postAddTrip = async (req, res) => {
       },
     });
   } catch (error) {
-    // خطای اعتبارسنجی mongoose باید 422 باشد نه 500 خام
+    // A mongoose validation error must be 422, not a raw 500
     if (error.name === "ValidationError") {
       const fields = Object.values(error.errors || {}).map((e) => ({
         field: e.path,
@@ -148,9 +147,9 @@ exports.postAddTrip = async (req, res) => {
   }
 };
 
-// حذف سفر به همراه بلیط‌ها و رزروهای مرتبط.
-// اگر سفر بلیط فروخته‌شده داشته باشد، حذف به‌صورت پیش‌فرض رد می‌شود چون
-// رکورد بلیط مسافران از بین می‌رود؛ برای حذف قطعی باید force=true فرستاده شود.
+// Delete a trip together with its tickets and reservations.
+// If the trip has sold tickets the delete is rejected by default, because the
+// passengers' ticket records would be lost; pass force=true to delete anyway.
 exports.deleteTrip = async (req, res) => {
   try {
     const { id } = req.params;

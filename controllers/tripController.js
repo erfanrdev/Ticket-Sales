@@ -7,10 +7,10 @@ const Ticket = require("../models/ticket");
 const { miladiToShamsi, shamsiDayRange } = require("../utils/dateHelper");
 const { zarinpal, isAvailable, describeStatus } = require("../utils/zarinpal");
 
-// مهلت نگه‌داشتن صندلی‌ها پیش از آزادسازی خودکار
+// How long seats stay locked before they are released automatically
 const RESERVATION_TTL_MINUTES = 10;
 
-// خطای دارای کد وضعیت HTTP تا از داخل تراکنش به‌درستی بیرون زده شود
+// Error carrying an HTTP status so it propagates correctly out of a transaction
 const httpError = (status, code, message) => {
   const error = new Error(message);
   error.status = status;
@@ -18,7 +18,7 @@ const httpError = (status, code, message) => {
   return error;
 };
 
-// کاربر ممکن است هر فیلدی در بدنه بفرستد؛ فقط فیلدهای مجاز ذخیره می‌شوند
+// The client may send any field in the body; only whitelisted ones are stored
 const sanitizeSeats = (seats) => {
   if (!Array.isArray(seats)) return [];
   return seats.map((seat) => ({
@@ -33,12 +33,12 @@ const sanitizeSeats = (seats) => {
   }));
 };
 
-// ورودی کاربر مستقیماً در $regex قرار می‌گرفت؛ نویسه‌های خاص باید خنثی شوند
+// User input went straight into $regex; special characters must be neutralised
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// آدرس صفحه نتیجه پرداخت در فرانت‌اند. درگاه باید کاربر را به همین صفحه
-// برگرداند؛ پیش‌تر آدرس پیش‌فرض به خودِ بک‌اند اشاره می‌کرد و کاربر پس از
-// پرداخت به‌جای رسید، JSON خام می‌دید.
+// URL of the frontend payment-result page. The gateway must return the user
+// there; the previous default pointed at the backend itself, so after paying
+// the user saw raw JSON instead of a receipt.
 const resultPageUrl = () => {
   const base = String(
     process.env.PAYMENT_RESULT_PAGE_URL || "http://localhost:5173",
@@ -48,19 +48,19 @@ const resultPageUrl = () => {
 
 const callbackUrl = () => process.env.PAYMENT_CALLBACK_URL || resultPageUrl();
 
-// درخواست مرورگر (HTML) که مستقیماً به این API بیاید، به صفحه نتیجه در فرانت
-// هدایت می‌شود تا آدرس API هرگز به‌صورت JSON خام به کاربر نشان داده نشود.
-// فرانت‌اند هدر Accept: application/json می‌فرستد، پس این شاخه آن را نمی‌گیرد.
+// A browser (HTML) request hitting this API directly is redirected to the
+// frontend result page so the API URL never shows raw JSON to a user.
+// The frontend sends Accept: application/json, so it is not affected.
 const wantsHtml = (req) => {
   const accept = String(req.headers?.accept || "");
   return accept.includes("text/html") && !accept.includes("application/json");
 };
 
-// ساخت بدنه رسید از رزرو و سفر.
-// هم برای تأیید تازه و هم برای رزروی که پیش‌تر تأیید شده استفاده می‌شود تا
-// شکل پاسخ در دو مسیر یکسان بماند و فرانت بتواند رسید را کامل نشان دهد.
-// refId در تأیید تازه مستقیماً از پاسخ درگاه گرفته می‌شود (چون روی نمونه
-// بیرونی رزرو هنوز ننشسته است) و در حالت تکراری از مقدار ذخیره‌شده.
+// Build the receipt payload from a reservation and its trip.
+// Shared by the fresh-verification and already-confirmed paths so the two
+// responses cannot drift apart. refId comes from the gateway response on a fresh
+// verification (it is not set on the outer reservation instance yet) and from
+// the stored value on a repeat.
 const buildReceiptData = (reservation, trip, refId) => ({
   reservationId: reservation._id,
   refId:
@@ -112,7 +112,7 @@ exports.getTrips = async (req, res) => {
 
       filter.departureTime = { $gte: range.start, $lte: range.end };
     } else {
-      // در نبود فیلتر تاریخ، سفرهایی که حرکتشان گذشته نمایش داده نمی‌شوند
+      // Without a date filter, trips that already departed are not shown
       filter.departureTime = { $gte: now };
     }
 
@@ -184,9 +184,9 @@ exports.postTripAndGetPayment = async (req, res) => {
   let session;
   let reservation = null;
 
-  // مرحله ۱: قفل کردن صندلی‌ها در یک تراکنش اتمی.
-  // نکته مهم: پاسخ HTTP باید بیرون از withTransaction ارسال شود، چون
-  // درایور ممکن است تابع را دوباره اجرا کند و پاسخ دوبار فرستاده شود.
+  // Step 1: lock the seats in an atomic transaction.
+  // Important: the HTTP response must be sent outside withTransaction, because
+  // the driver may re-run the function and the response would be sent twice.
   try {
     session = await mongoose.startSession();
 
@@ -265,13 +265,13 @@ exports.postTripAndGetPayment = async (req, res) => {
     if (session) await session.endSession();
   }
 
-  // مرحله ۲: دریافت لینک پرداخت، بیرون از تراکنش.
-  // اگر درگاه خطا بدهد، رزرو لغو و صندلی‌ها فوراً آزاد می‌شوند.
+  // Step 2: request the payment URL, outside the transaction.
+  // If the gateway fails, the reservation is cancelled and seats are released.
   try {
     const passengerName = reservation.seats?.[0]?.passenger?.fullName || "مسافر";
 
-    // کتابخانه فقط Amount/CallbackURL/Description/Email/Mobile را ارسال می‌کند،
-    // پس نام مسافر داخل Description قرار می‌گیرد تا در رسید درگاه دیده شود.
+    // The library only sends Amount/CallbackURL/Description/Email/Mobile, so the
+    // passenger name goes into Description to appear on the gateway receipt.
     const resultPayment = await zarinpal.PaymentRequest({
       Amount: reservation.totalAmount,
       CallbackURL: callbackUrl(),
@@ -294,8 +294,8 @@ exports.postTripAndGetPayment = async (req, res) => {
     reservation.authority = resultPayment.authority;
     await reservation.save();
 
-    // فرانت‌اند (SPA) لینک پرداخت را به‌صورت JSON می‌خواهد تا خودش
-    // کاربر را به درگاه هدایت کند؛ درخواست‌های معمولی مثل قبل ریدایرکت می‌شوند.
+    // The SPA wants the payment URL as JSON so it can redirect the user itself;
+    // ordinary requests are redirected as before.
     const wantsJson =
       req.headers.accept?.includes("application/json") ||
       req.get("X-Requested-With") === "XMLHttpRequest";
@@ -315,7 +315,7 @@ exports.postTripAndGetPayment = async (req, res) => {
 
     return res.redirect(resultPayment.url);
   } catch (paymentError) {
-    // آزادسازی صندلی‌ها و لغو رزرو تا ظرفیت سفر بلوکه نماند
+    // Release the seats and cancel the reservation so capacity is not blocked
     try {
       await Trip.updateOne(
         { _id: tripId },
@@ -357,9 +357,9 @@ exports.checkPayment = async (req, res) => {
   const authority = req.query.Authority;
   const status = req.query.Status;
 
-  // اگر کاربر با مرورگر مستقیماً به این آدرس آمده باشد (مثلاً آدرس کال‌بک
-  // روی بک‌اند تنظیم شده باشد)، به صفحه نتیجه پرداخت در فرانت هدایت می‌شود
-  // تا رسید فارسی ببیند نه JSON خام. پارامترها عیناً منتقل می‌شوند.
+  // If the user reached this URL with a browser (for example because the callback
+  // was configured to point at the backend), redirect to the frontend payment
+  // result page so they see a receipt instead of raw JSON. Query params are kept.
   if (wantsHtml(req)) {
     const qs = new URLSearchParams();
     if (authority) qs.set("Authority", String(authority));
@@ -417,11 +417,11 @@ exports.checkPayment = async (req, res) => {
     }
 
     if (reservation.status !== "PENDING") {
-      // رزرو پیش‌تر تأیید و بلیط صادر شده است. این خطا نیست: کاربر ممکن است
-      // صفحه را رفرش کرده باشد، با دکمه برگشت از درگاه آمده باشد، یا فرانت
-      // (در حالت StrictMode ری‌اکت) این اندپوینت را دوبار صدا زده باشد.
-      // با برگرداندن همان رسید، این اندپوینت idempotent می‌شود و تکرار
-      // درخواست هیچ بلیط اضافه‌ای صادر نمی‌کند.
+      // This reservation was already confirmed and its tickets issued. That is not an
+      // error: the user may have refreshed, come back via the browser back button, or
+      // the frontend may have called this endpoint twice (React StrictMode runs effects
+      // twice in development). Returning the same receipt makes the endpoint
+      // idempotent and a repeated request issues no extra ticket.
       if (reservation.status === "CONFIRMED") {
         const trip = await Trip.findById(reservation.trip);
 
@@ -439,8 +439,8 @@ exports.checkPayment = async (req, res) => {
       return res.status(409).json({
         success: false,
         message: `این رزرو در وضعیت "${reservation.status}" است.`,
-        // وضعیت در data هم برگردانده می‌شود تا فرانت بتواند رزروِ لغو یا
-        // منقضی‌شده را از حالت موفق تشخیص دهد
+        // The status is also returned in data so the frontend can tell a cancelled or
+        // expired reservation apart from a successful one
         data: {
           reservationId: reservation._id,
           status: reservation.status,
@@ -461,8 +461,8 @@ exports.checkPayment = async (req, res) => {
       Authority: authority,
     });
 
-    // کتابخانه همیشه یک آبجکت برمی‌گرداند؛ تنها status برابر ۱۰۰ یعنی پرداخت موفق.
-    // بدون این بررسی، پرداخت ناموفق هم بلیط صادر می‌کرد.
+    // The library always returns an object; only status 100 means the payment
+    // succeeded. Without this check a failed payment still issued tickets.
     if (!resultCheckPayment || resultCheckPayment.status !== 100) {
       await releaseReservation(reservation, "CANCELLED");
 
@@ -510,7 +510,7 @@ exports.checkPayment = async (req, res) => {
 
       await currentReservation.save({ session });
 
-      // قیمت هر بلیط سهم یک صندلی است، نه مجموع کل رزرو
+      // Each ticket's price is one seat's share, not the whole reservation total
       const pricePerSeat = Math.round(
         currentReservation.totalAmount / currentReservation.seats.length,
       );
@@ -564,8 +564,8 @@ exports.checkPayment = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "خرید بلیط با موفقیت انجام شد.",
-      // خلاصه سفر تا فرانت بتواند رسید را بدون درخواست اضافه نمایش دهد؛
-      // همان سازنده‌ای که برای رزروِ پیش‌تر تأییدشده استفاده می‌شود
+      // Trip summary so the frontend can render the receipt without another request;
+      // same builder as the already-confirmed path
       data: buildReceiptData(reservation, confirmedTrip, resultCheckPayment.refId),
     });
   } catch (err) {
@@ -602,7 +602,7 @@ exports.checkPayment = async (req, res) => {
   }
 };
 
-// لغو رزرو و آزادسازی صندلی‌های قفل‌شده
+// Cancel the reservation and release its locked seats
 async function releaseReservation(reservation, newStatus = "CANCELLED") {
   try {
     await Trip.updateOne(

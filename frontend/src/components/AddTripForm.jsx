@@ -10,8 +10,8 @@ const MONTHS = [
 
 const pad = (n) => String(n).padStart(2, "0");
 
-// «اکنون» بر پایه ساعت دیواری ایران، نه منطقه زمانی مرورگر مدیر.
-// بدون این کار، ثبت سفر از خارج از ایران به‌اندازه اختلاف ساعت جابه‌جا می‌شد.
+// "Now" based on the Iranian wall clock, not the admin's browser timezone.
+// Without this, adding a trip from outside Iran was shifted by the offset.
 const nowInTehran = () => {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Tehran",
@@ -59,7 +59,7 @@ export default function AddTripForm({ onAdded }) {
     const value = e.target.value;
     setForm((prev) => {
       const next = { ...prev, [field]: value };
-      // با تغییر ماه/سال، اگر روز انتخابی نامعتبر شد به آخرین روز معتبر منتقل می‌شود
+      // When month/year changes, an invalid selected day moves to the last valid day
       if (field === "month" || field === "year") {
         const maxDay = jalaaliMonthLength(Number(next.year), Number(next.month));
         if (Number(next.day) > maxDay) next.day = String(maxDay);
@@ -88,8 +88,8 @@ export default function AddTripForm({ onAdded }) {
       return;
     }
 
-    // ساعت دیواری ایران به‌سرور فرستاده می‌شود تا تبدیل منطقه زمانی
-    // سمت بک‌اند انجام شود و به مکان مرورگر مدیر وابسته نباشد.
+    // The Iranian wall-clock time is sent to the server so the timezone conversion
+    // happens on the backend and does not depend on the admin's browser location.
     const departureShamsi = `${form.year}/${pad(Number(form.month))}/${pad(Number(form.day))} ${form.time}`;
 
     const now = nowInTehran();
@@ -126,7 +126,7 @@ export default function AddTripForm({ onAdded }) {
   };
 
   const years = Array.from({ length: 5 }, (_, i) => today.jy + i);
-  // تعداد روزها بر اساس ماه شمسی (۳۱، ۳۰ یا ۲۹ برای اسفند)
+  // Number of days based on the Jalali month (31, 30, or 29 for Esfand)
   const days = useMemo(() => {
     const len = jalaaliMonthLength(Number(form.year), Number(form.month));
     return Array.from({ length: len }, (_, i) => i + 1);

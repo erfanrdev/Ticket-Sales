@@ -8,10 +8,10 @@ const {
   shamsiDateTimeToUtc,
 } = require("../utils/dateHelper");
 
-// همه انتظارها بر پایه ساعت ایران (UTC+3:30) هستند و به TZ سرور وابسته نیستند.
+// All expectations are based on Iranian time (UTC+3:30), not the server's TZ.
 
 test("miladiToShamsi ساعت واقعی ایران را نشان می‌دهد نه UTC", () => {
-  // 18:00 UTC == 21:30 تهران
+  // 18:00 UTC == 21:30 in Tehran
   assert.equal(miladiToShamsi("2025-11-29T18:00:00.000Z"), "1404/09/08 21:30:00");
 });
 
@@ -34,7 +34,7 @@ test("shamsiToMiladi روز ناموجود را رد می‌کند (۱۴۰۴ ک�
 test("shamsiDayRange دقیقاً یک روز شمسی را در UTC پوشش می‌دهد", () => {
   const range = shamsiDayRange("1404/09/08");
 
-  // نیمه‌شب تهران == 20:30 UTC روز قبل
+  // Midnight in Tehran == 20:30 UTC the previous day
   assert.equal(range.start.toISOString(), "2025-11-28T20:30:00.000Z");
   assert.equal(range.end.toISOString(), "2025-11-29T20:29:59.999Z");
   assert.equal(range.end - range.start, 86399999);
@@ -43,11 +43,11 @@ test("shamsiDayRange دقیقاً یک روز شمسی را در UTC پوشش م
 test("shamsiDayRange به روز بعد نشت نمی‌کند (ریشه باگ قبلی setHours(27,...))", () => {
   const range = shamsiDayRange("1404/09/08");
 
-  // لحظه‌ای متعلق به روز بعد باید بیرون بازه باشد
+  // An instant belonging to the next day must fall outside the range
   const nextDayEarlyMorning = new Date("2025-11-30T00:00:00.000Z"); // 03:30 تهران ۹ آذر
   assert.ok(nextDayEarlyMorning > range.end);
 
-  // ابتدای همان روز شمسی باید داخل بازه باشد
+  // The start of the same Jalali day must fall inside the range
   assert.equal(miladiToShamsi(range.start), "1404/09/08 00:00:00");
   assert.equal(miladiToShamsi(range.end), "1404/09/08 23:59:59");
 });
@@ -65,7 +65,7 @@ test("shamsiDateTimeToUtc ساعت دیواری ایران را به لحظه UT
     shamsiDateTimeToUtc("1404/09/08 21:30:45").toISOString(),
     "2025-11-29T18:00:45.000Z",
   );
-  // بدون ساعت => نیمه‌شب تهران
+  // No time given => midnight in Tehran
   assert.equal(
     shamsiDateTimeToUtc("1404/09/08").toISOString(),
     "2025-11-28T20:30:00.000Z",

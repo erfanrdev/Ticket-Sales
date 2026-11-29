@@ -12,9 +12,9 @@ const { startExpirationScheduler } = require("./utils/expireReservations");
 
 const app = express();
 
-// پشت پروکسی معکوس (nginx و مشابه آن) بدون این تنظیم، req.ip آدرسِ خودِ
-// پروکسی می‌شود و همه کاربران در یک سطل محدودسازی نرخ می‌افتند.
-// TRUST_PROXY را در استقرار پشت پروکسی روی true یا تعداد هاپ‌ها تنظیم کنید.
+// Behind a reverse proxy (nginx and similar), req.ip is the proxy's own
+// address unless this is set, so every user would share one rate-limit bucket.
+// Set TRUST_PROXY to true or a hop count when deployed behind a proxy.
 const trustProxy = process.env.TRUST_PROXY;
 
 if (trustProxy) {
@@ -25,7 +25,7 @@ if (trustProxy) {
   );
 }
 
-// در توسعه هر مبدأ مجاز است؛ در پروداکشن با CORS_ORIGIN محدود کنید
+// Every origin is allowed in development; restrict with CORS_ORIGIN in production
 const corsOrigin = process.env.CORS_ORIGIN;
 
 app.use(
@@ -45,7 +45,7 @@ app.use("/trips", tripRouters);
 app.use("/admin", adminRouters);
 app.use("/auth", authRouters);
 
-// مسیر ناشناخته باید JSON برگرداند، نه صفحه HTML پیش‌فرض اکسپرس
+// An unknown path must return JSON, not Express' default HTML page
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -53,13 +53,13 @@ app.use((req, res) => {
   });
 });
 
-// هندلر خطای سراسری تا هیچ خطای مدیریت‌نشده‌ای به HTML ختم نشود
+// Global error handler so no unhandled error ends up as HTML
 app.use((error, req, res, next) => {
   console.error(error);
 
   if (res.headersSent) return next(error);
 
-  // خطای بدنه JSON نامعتبر
+  // Malformed JSON body
   if (error.type === "entity.parse.failed") {
     return res.status(400).json({
       success: false,
@@ -77,15 +77,16 @@ const MONGO_URI =
   process.env.MONGO_URI || "mongodb://localhost/trip?replicaSet=rs0";
 const PORT = Number(process.env.PORT) || 3000;
 
-// اتصال به دیتابیس و زمان‌بندی فقط وقتی برنامه مستقیم اجرا شود (npm start).
-// با این کار می‌توان اپ را در تست‌ها require کرد بدون اینکه تایمر یا اتصال باز بماند.
+// Connect to the database and start the scheduler only when the app is run
+// directly (npm start). This keeps it requireable in tests without leaving a
+// timer or a connection open.
 const start = async () => {
   startExpirationScheduler();
 
   try {
     await mongoose.connect(MONGO_URI);
   } catch (err) {
-    // اتصال ناموفق قبلاً فقط لاگ می‌شد و سرور هرگز بالا نمی‌آمد
+    // A failed connection used to be logged only, so the server never came up
     console.error("❌ اتصال به MongoDB ناموفق بود:");
     console.error(err.message);
     console.error(
@@ -94,8 +95,8 @@ const start = async () => {
     process.exit(1);
   }
 
-  // خطای ساخت مدیر پیش‌فرض باید از خطای اتصال تفکیک شود؛ پیش‌تر هر دو با
-  // پیام «اتصال به MongoDB ناموفق بود» گزارش می‌شدند که گمراه‌کننده بود.
+  // Seeding the default admin must be reported separately from connecting; both
+  // used to fail with the same misleading "MongoDB connection failed" message.
   try {
     await seedAdmin();
   } catch (err) {

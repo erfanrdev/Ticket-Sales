@@ -1,11 +1,11 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
-// فقط مدیر واردشده می‌تواند به این بخش‌ها دسترسی داشته باشد
+// Only an authenticated admin can reach these sections
 export default function ProtectedRoute({ children }) {
   const { isAuthenticated, checkingStoredSession } = useAuth();
 
-  // تا زمانی که توکن ذخیره‌شده اعتبارسنجی نشده، داشبورد رندر نمی‌شود
+  // The dashboard is not rendered until the stored token has been validated
   if (checkingStoredSession) {
     return (
       <main className="container">

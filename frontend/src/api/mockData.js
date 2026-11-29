@@ -1,5 +1,5 @@
-// داده‌های نمونه برای «حالت نمایشی» — وقتی بک‌اند در دسترس نیست،
-// فرانت به‌جای خطا این داده‌ها را نشان می‌دهد تا کل UI قابل تست باشد.
+// Sample data for "demo mode" - when the backend is unreachable the frontend
+// shows this instead of an error so the whole UI stays testable.
 import { toJalaali } from "jalaali-js";
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -80,16 +80,16 @@ export const mockTrips = [
   },
 ];
 
-// در حالت نمایشی، افزودن/حذف سفر واقعاً روی این لیست اعمال می‌شود
-// تا داشبورد مدیریت بدون بک‌اند هم کامل قابل تست باشد.
+// In demo mode, adding/deleting a trip really mutates this list so the admin
+// dashboard is fully testable without a backend.
 let mockSeq = mockTrips.length;
 
 export const addMockTrip = (payload) => {
   mockSeq += 1;
   const totalSeats = Number(payload.totalSeats) || 25;
 
-  // فرانت ساعت دیواری ایران را در departureShamsi می‌فرستد؛
-  // برای سازگاری با کلاینت‌های قدیمی departureTime هم پذیرفته می‌شود.
+  // The frontend sends the Iranian wall-clock time in departureShamsi;
+  // departureTime is also accepted for compatibility with older clients.
   let departureTimeShamsi;
   if (payload.departureShamsi) {
     const [datePart, timePart = "00:00"] = String(payload.departureShamsi).split(" ");

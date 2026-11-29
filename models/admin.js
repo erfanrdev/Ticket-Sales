@@ -9,14 +9,14 @@ const adminSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// هش کردن رمز عبور قبل از ذخیره
 adminSchema.pre("save", async function () {
   if (!this.isModified("password")) return;
   this.password = await bcrypt.hash(this.password, 10);
 });
 
-// مقایسه رمز عمداً روی مدل تعریف نشده است: بررسی ورود در
-// controllers/authController.js انجام می‌شود تا در نبود مدیر هم یک مقایسه
-// bcrypt با هش ساختگی صورت گیرد و زمان پاسخ، وجود نام کاربری را لو ندهد.
+// comparePassword is deliberately not defined on the model: login is checked in
+// controllers/authController.js so a missing admin still costs one bcrypt
+// comparison against a dummy hash and response timing cannot reveal whether the
+// username exists.
 
 module.exports = mongoose.model("Admin", adminSchema);

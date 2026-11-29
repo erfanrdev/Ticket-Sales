@@ -87,7 +87,7 @@ exports.validateAddTrip = [
     .notEmpty()
     .withMessage("وارد کردن شماره اتوبوس الزامی هست"),
 
-  // اختیاری است (مدل پیش‌فرض VIP دارد) ولی اگر فرستاده شود باید معتبر باشد
+  // Optional (the model defaults to VIP) but must be valid when provided
   body("busType")
     .optional({ values: "falsy" })
     .trim()
@@ -101,10 +101,11 @@ exports.validateAddTrip = [
     .isFloat({ gt: 0 })
     .withMessage("قیمت باید عددی بزرگ‌تر از صفر باشد."),
 
-  // زمان حرکت را می‌توان به دو شکل فرستاد:
-  //   departureShamsi -> «1404/09/08 21:30» (ساعت دیواری ایران، توصیه‌شده)
-  //   departureTime   -> ISO8601 (سازگاری با کلاینت‌های قبلی)
-  // بررسی «الزامی بودن» و «گذشته نبودن» در کنترلر انجام می‌شود چون به هر دو فیلد وابسته است.
+  // The departure time can be sent in two shapes:
+  //   departureShamsi -> "1404/09/08 21:30" (Iranian wall clock, preferred)
+  //   departureTime   -> ISO8601 (compatibility with older clients)
+  // "Required" and "not in the past" are checked in the controller because they
+  // depend on both fields.
   body("departureShamsi")
     .optional({ values: "falsy" })
     .custom((value) => shamsiDateTimeToUtc(value) !== null)

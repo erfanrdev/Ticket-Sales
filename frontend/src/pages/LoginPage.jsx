@@ -24,7 +24,7 @@ export default function LoginPage() {
     }
   };
 
-  // کاربر واردشده نیازی به دیدن فرم ورود ندارد
+  // An authenticated user does not need to see the login form
   if (isAuthenticated) return <Navigate to="/admin" replace />;
 
   return (

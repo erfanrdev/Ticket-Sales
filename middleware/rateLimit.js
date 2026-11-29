@@ -1,8 +1,8 @@
-// محدودسازی نرخ تلاش‌های ورود برای جلوگیری از brute-force.
-// بدون وابستگی خارجی: یک شمارنده در حافظه با پاک‌سازی دوره‌ای.
+// Rate limiting for login attempts to prevent brute-force attacks.
+// No external dependency: an in-memory counter with periodic pruning.
 //
-// فقط تلاش‌های «ناموفق» شمرده می‌شوند و ورود موفق شمارنده را صفر می‌کند،
-// پس کاربری که گهگاه رمز را اشتباه می‌زند قفل نمی‌شود.
+// Only failed attempts are counted and a successful login resets the counter,
+// so a user who mistypes a password now and then is not locked out.
 
 const createLoginLimiter = ({
   windowMs = 15 * 60 * 1000,
@@ -12,10 +12,10 @@ const createLoginLimiter = ({
   /** @type {Map<string, { count: number, resetAt: number }>} */
   const hits = new Map();
 
-  // کلید = IP + نام کاربری.
-  // اگر فقط IP بود، پشت یک NAT مشترک ۵ تلاش ناموفقِ یک نفر، ورود را برای
-  // همه‌ی آن شبکه می‌بست. با افزودن نام کاربری، هر حساب به‌طور مستقل
-  // محافظت می‌شود و brute-force روی یک حساب همچنان مسدود می‌ماند.
+  // Key = IP + username.
+  // With the IP alone, five failed attempts by one person behind a shared NAT
+  // would lock out login for that whole network. Including the username protects
+  // each account independently while still blocking brute-force on one account.
   const clientKey = (req) => {
     const ip = req.ip || req.socket?.remoteAddress || "unknown";
     const username = String(req.body?.username ?? "").trim().toLowerCase();
@@ -28,7 +28,7 @@ const createLoginLimiter = ({
     }
   };
 
-  // تایمر پاک‌سازی نباید مانع خروج پروسه شود (مهم برای تست‌ها)
+  // The prune timer must not keep the process alive (matters for tests)
   const timer = setInterval(() => pruneExpired(), cleanupIntervalMs);
   if (typeof timer.unref === "function") timer.unref();
 
@@ -73,7 +73,7 @@ const createLoginLimiter = ({
       });
     }
 
-    // نتیجه پاسخ را بدون تغییر در کنترلر مشاهده می‌کنیم
+    // Observe the response outcome without touching the controller
     const originalJson = res.json.bind(res);
     res.json = (body) => {
       if (res.statusCode === 401) recordFailure(key);
@@ -84,7 +84,6 @@ const createLoginLimiter = ({
     next();
   };
 
-  // برای تست و استفاده مستقیم
   middleware.recordFailure = recordFailure;
   middleware.recordSuccess = recordSuccess;
   middleware.pruneExpired = pruneExpired;

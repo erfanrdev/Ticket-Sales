@@ -5,7 +5,7 @@ const jwt = require("jsonwebtoken");
 const { protect } = require("../middleware/auth");
 const { JWT_SECRET, TOKEN_TTL } = require("../utils/jwtConfig");
 
-// پاسخ ساختگی برای گرفتن statusCode و بدنه JSON
+// Fake response object to capture statusCode and the JSON body
 const mockResponse = () => {
   const res = {
     statusCode: null,
@@ -92,7 +92,7 @@ test("protect توکن بی‌محتوا بعد از Bearer را رد می‌ک�
 });
 
 test("کلید JWT میان صدور و اعتبارسنجی مشترک است", () => {
-  // اگر این دو از هم جدا شوند، ورود مدیر همیشه شکست می‌خورد
+  // If these two ever diverge, admin login always fails
   const authControllerSource = require("node:fs").readFileSync(
     require.resolve("../controllers/authController"),
     "utf8",

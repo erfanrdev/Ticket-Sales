@@ -8,7 +8,7 @@ const {
   validatePassengers,
 } = require("../utils/validatorFieldes");
 
-// اجرای زنجیره ولیدیشن express-validator روی یک درخواست ساختگی
+// Run the express-validator chain against a fake request
 const runValidation = async (chains, { body = {}, query = {} } = {}) => {
   const req = { body, query };
   await Promise.all(chains.map((chain) => chain.run(req)));
@@ -17,7 +17,7 @@ const runValidation = async (chains, { body = {}, query = {} } = {}) => {
 
 const messages = (result) => result.array().map((e) => e.msg);
 
-// درخواست رزرو کامل؛ فقط فیلد مورد آزمایش بازنویسی می‌شود
+// A complete reservation request; only the field under test is overridden
 const reservationReq = ({ passenger = {}, buyerMobile, tripId, seatNumber } = {}) => ({
   query: { tripId: tripId ?? "507f1f77bcf86cd799439011" },
   body: {
@@ -50,7 +50,7 @@ const addTripReq = (overrides = {}) => ({
   },
 });
 
-// دو روز آینده بر پایه ساعت ایران، تا تست در هر ساعتی از شبانه‌روز سبز بماند
+// Two days ahead in Iranian time, so the test stays green at any hour of the day
 function futureShamsi() {
   const [gy, gm, gd] = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Tehran",
@@ -69,7 +69,7 @@ function futureShamsi() {
   ) + " 21:30";
 }
 
-// ---------- اطلاعات مسافر ----------
+// ---------- Passenger details ----------
 
 test("validatePassengers ورودی کامل و معتبر را می‌پذیرد", async () => {
   const result = await runValidation(validatePassengers, reservationReq());
@@ -149,7 +149,7 @@ test("validatePassengers tripId غیر MongoId را رد می‌کند", async (
   assert.ok(messages(result).includes("شناسه سفر معتبر نیست."));
 });
 
-// ---------- افزودن سفر ----------
+// ---------- Adding a trip ----------
 
 test("validateAddTrip ورودی کامل با ساعت شمسی را می‌پذیرد", async () => {
   const result = await runValidation(validateAddTrip, addTripReq());

@@ -1,10 +1,10 @@
-// فقط نویسه‌های رقم را فارسی می‌کند؛ برای متن‌های ترکیبی مثل «21:30»
+// Converts only digit characters; for mixed text such as "21:30"
 const FA_DIGITS = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
 
 export const toFaDigits = (value) =>
   String(value ?? "").replace(/\d/g, (d) => FA_DIGITS[Number(d)]);
 
-// فرمت اعداد و قیمت به فارسی (ارقام فارسی + جداکننده هزارگان)
+// Persian number and price formatting (Persian digits + thousands separator)
 export const toFaNumber = (value) => {
   if (value === null || value === undefined || value === "") return "—";
   const num = Number(value);
@@ -14,9 +14,9 @@ export const toFaNumber = (value) => {
 
 export const formatPrice = (price) => `${toFaNumber(price)} تومان`;
 
-// departureTimeShamsi از بک‌اند به شکل "jYYYY/jMM/jDD HH:mm:ss" می‌آید.
-// برای اجزای تاریخ از toFaDigits استفاده می‌شود تا صفر اول ماه/روز حفظ شود
-// (toFaNumber مقدار «09» را به «۹» تبدیل می‌کند).
+// departureTimeShamsi comes from the backend as "jYYYY/jMM/jDD HH:mm:ss".
+// toFaDigits is used for the date parts to keep the leading zero of month/day
+// (toFaNumber would turn "09" into a single digit).
 export const splitShamsiDateTime = (shamsi) => {
   if (!shamsi) return { date: "—", time: "" };
   const [datePart, timePart = ""] = String(shamsi).split(" ");
@@ -29,7 +29,7 @@ export const splitShamsiDateTime = (shamsi) => {
   return { date: faDate, time: time ? toFaDigits(time) : "" };
 };
 
-// شناسه‌ها (کد پیگیری، شماره موبایل) باید بدون جداکننده هزارگان نمایش داده شوند
+// Identifiers (tracking code, mobile number) must be shown without separators
 export const formatId = (value) => {
   if (value === null || value === undefined || value === "") return "—";
   return toFaDigits(String(value));
@@ -38,7 +38,7 @@ export const formatId = (value) => {
 export const countAvailableSeats = (trip) =>
   (trip?.seats || []).filter((s) => s.status === "available").length;
 
-// جنسیت در بک‌اند به‌صورت male/female ذخیره می‌شود و باید فارسی نمایش داده شود
+// Gender is stored as male/female on the backend and shown in Persian
 export const formatGender = (value) => {
   if (value === "male") return "مرد";
   if (value === "female") return "زن";

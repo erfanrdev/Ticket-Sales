@@ -1,18 +1,19 @@
 const moment = require("moment-jalaali");
 
-// کل سامانه بر پایه تقویم و ساعت ایران کار می‌کند. بدون ثابت کردن منطقه زمانی،
-// نمایش ساعت حرکت و فیلتر جستجوی تاریخ به اندازه اختلاف ساعت (۳:۳۰) جابه‌جا می‌شد.
+// The whole system runs on the Iranian calendar and clock. Without pinning the
+// timezone, displayed departure times and the date search filter were shifted by
+// the offset (3:30).
 const APP_TIMEZONE = process.env.APP_TIMEZONE || "Asia/Tehran";
 
-// اجزای تاریخ و ساعتِ یک لحظه را در منطقه زمانی برنامه برمی‌گرداند
+// Returns the date and time parts of an instant in the app timezone
 const partsInAppTimezone = (date) => {
-  // new Date(null) برابر epoch می‌شود نه Invalid Date، پس صراحتاً بررسی می‌کنیم
+  // new Date(null) is the epoch, not Invalid Date, so this is checked explicitly
   if (date === null || date === undefined || date === "") return null;
 
   const d = date instanceof Date ? date : new Date(date);
   if (Number.isNaN(d.getTime())) return null;
 
-  // en-CA با hourCycle h23 خروجی «YYYY-MM-DD, HH:mm:ss» می‌دهد (ساعت ۰۰ تا ۲۳)
+  // en-CA with hourCycle h23 yields "YYYY-MM-DD, HH:mm:ss" (hours 00-23)
   const formatted = new Intl.DateTimeFormat("en-CA", {
     timeZone: APP_TIMEZONE,
     year: "numeric",
@@ -31,8 +32,8 @@ const partsInAppTimezone = (date) => {
   return { year, month, day, hour, minute, second };
 };
 
-// اختلاف (به میلی‌ثانیه) بین منطقه زمانی برنامه و UTC در یک لحظه مشخص.
-// ایران دیگر ساعت تابستانی ندارد، ولی این محاسبه برای هر منطقه زمانی درست است.
+// Offset in milliseconds between the app timezone and UTC at a given instant.
+// Iran no longer observes DST, but this calculation is correct for any zone.
 const timezoneOffsetMs = (atMoment) => {
   const parts = partsInAppTimezone(atMoment);
   if (!parts) return 0;
@@ -48,8 +49,8 @@ const timezoneOffsetMs = (atMoment) => {
   return asUtc - withoutMillis;
 };
 
-// لحظه UTC متناظر با یک ساعت دیواری در منطقه زمانی برنامه.
-// دو بار تکرار می‌شود تا در مرز تغییر ساعت تابستانی هم درست باشد.
+// The UTC instant matching a wall-clock time in the app timezone.
+// Iterated twice so it is also correct across a DST transition.
 const zonedTimeToUtc = (year, month, day, hour, minute, second, millis = 0) => {
   const asUtc = Date.UTC(year, month - 1, day, hour, minute, second, millis);
   let guess = new Date(asUtc - timezoneOffsetMs(new Date(asUtc)));
@@ -57,13 +58,13 @@ const zonedTimeToUtc = (year, month, day, hour, minute, second, millis = 0) => {
   return guess;
 };
 
-// تبدیل میلادی به شمسی با ساعت واقعی ایران (نه UTC)
+// Gregorian to Jalali using the real Iranian local time (not UTC)
 const miladiToShamsi = (date) => {
   const parts = partsInAppTimezone(date);
   if (!parts) return "";
 
-  // تبدیل تقویمی صرفاً به اجزای تاریخ بستگی دارد، پس ساختن moment از
-  // همین اعداد نتیجه را مستقل از منطقه زمانی سرور می‌کند.
+  // The calendar conversion depends only on the date parts, so building moment
+  // from those numbers makes the result independent of the server timezone.
   return moment({
     year: parts.year,
     month: parts.month - 1,
@@ -74,7 +75,7 @@ const miladiToShamsi = (date) => {
   }).format("jYYYY/jMM/jDD HH:mm:ss");
 };
 
-// تبدیل تاریخ شمسی (jYYYY/jMM/jDD) به رشته میلادی YYYY-MM-DD
+// Convert a Jalali date (jYYYY/jMM/jDD) to a Gregorian YYYY-MM-DD string
 const shamsiToMiladi = (date) => {
   const text = String(date ?? "").trim();
   if (!text) return null;
@@ -84,7 +85,7 @@ const shamsiToMiladi = (date) => {
   return jDate.format("YYYY-MM-DD");
 };
 
-// بازه یک روز شمسی به‌صورت لحظه‌های واقعی UTC — برای فیلتر درست روی departureTime
+// A Jalali day as real UTC instants - for filtering departureTime correctly
 const shamsiDayRange = (jalaliDate) => {
   const miladiDate = shamsiToMiladi(jalaliDate);
   if (!miladiDate) return null;
@@ -97,9 +98,10 @@ const shamsiDayRange = (jalaliDate) => {
   };
 };
 
-// تبدیل «تاریخ و ساعت شمسی» به لحظه واقعی UTC.
-// فرانت ساعت دیواری موردنظر مدیر را می‌فرستد و سرور (نه مرورگر) آن را
-// به منطقه زمانی برنامه نسبت می‌دهد؛ بنابراین نتیجه به مکان مدیر وابسته نیست.
+// Convert a Jalali date and time to a real UTC instant.
+// The frontend sends the wall-clock time the admin intended and the server (not
+// the browser) resolves it against the app timezone, so the result does not
+// depend on where the admin is.
 const SHAMSI_DATETIME_FORMATS = [
   "jYYYY/jMM/jDD HH:mm:ss",
   "jYYYY/jMM/jDD HH:mm",
@@ -110,8 +112,8 @@ const shamsiDateTimeToUtc = (value) => {
   const text = String(value ?? "").trim();
   if (!text) return null;
 
-  // نکته: moment-jalaali با «آرایه» فرمت‌ها در حالت strict برای ورودی نامعتبر
-  // مقدار undefined برمی‌گرداند، پس فرمت‌ها را یکی‌یکی آزمایش می‌کنیم.
+  // Note: with an array of formats in strict mode, moment-jalaali returns
+  // undefined for invalid input, so the formats are tried one by one.
   let parsed = null;
   for (const format of SHAMSI_DATETIME_FORMATS) {
     const candidate = moment(text, format, true);

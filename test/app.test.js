@@ -6,7 +6,7 @@ const app = require("../app");
 const Trip = require("../models/trip");
 const { JWT_SECRET } = require("../utils/jwtConfig");
 
-// اپ را روی پورت تصادفی بالا می‌بریم؛ بدون اتصال به دیتابیس
+// Start the app on a random port, without connecting to a database
 const startServer = () =>
   new Promise((resolve) => {
     const server = app.listen(0, () => resolve(server));
@@ -117,7 +117,7 @@ test("GET /admin/trips با توکن معتبر از محافظ عبور می‌
   const server = await startServer();
   t.after(() => stopServer(server));
 
-  // مدل Trip را جایگزین می‌کنیم تا بدون دیتابیس قابل تست باشد
+  // Replace the Trip model so this is testable without a database
   const fakeTrip = {
     _id: "trip-1",
     busNumber: "ایران‌پیما ۴۵",
@@ -162,7 +162,7 @@ test("GET /admin/trips با توکن معتبر از محافظ عبور می‌
   assert.equal(trip.availableSeats, 1);
   assert.equal(trip.bookedSeats, 1);
   assert.equal(trip.lockedSeats, 1);
-  // ساعت باید به وقت ایران نمایش داده شود
+  // The time must be shown in Iranian local time
   assert.equal(trip.departureTimeShamsi, "1404/09/08 21:30:00");
 });
 

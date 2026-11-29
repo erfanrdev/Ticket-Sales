@@ -1,7 +1,7 @@
 const jwt = require("jsonwebtoken");
 const { JWT_SECRET } = require("../utils/jwtConfig");
 
-// محافظت از روت‌های مدیریت: توکن JWT معتبر در هدر Authorization لازم است
+// Protects admin routes: requires a valid JWT in the Authorization header
 exports.protect = (req, res, next) => {
   const header = req.headers.authorization;
 

@@ -54,9 +54,10 @@ const fakeTrip = (overrides = {}) => ({
   ...overrides,
 });
 
-// تراکنش ساختگی؛ با retryCount می‌توان رفتار «اجرای دوباره تابع» توسط
-// درایور را شبیه‌سازی کرد (دلیل اصلی باگ ارسال پاسخ داخل تراکنش).
-// شمارنده تعداد «اجرای تابع تراکنش» را برمی‌گرداند نه تعداد withTransaction را.
+// Fake transaction; retryCount simulates the driver re-running the function,
+// which is the root cause of the send-inside-transaction bug.
+// The counter reports how many times the transaction function ran, not how
+// many times withTransaction was called.
 const mockSession = (t, { retryCount = 0 } = {}) => {
   let fnRuns = 0;
   t.mock.method(mongoose, "startSession", () =>
@@ -73,7 +74,7 @@ const mockSession = (t, { retryCount = 0 } = {}) => {
   return () => fnRuns;
 };
 
-// ---------- محدودیت‌های ورودی (بدون نیاز به دیتابیس) ----------
+// ---------- Input constraints (no database needed) ----------
 
 test("بیش از ۴ مسافر با 422 رد می‌شود", async (t) => {
   const server = await startServer();
@@ -118,7 +119,7 @@ test("اطلاعات مسافر نامعتبر با 422 و فهرست خطاها
   assert.ok(body.errors.some((e) => e.message.includes("موبایل خریدار")));
 });
 
-// ---------- مسیر موفق ----------
+// ---------- Success path ----------
 
 test("رزرو موفق لینک پرداخت را به‌صورت JSON برمی‌گرداند", async (t) => {
   const server = await startServer();
@@ -161,7 +162,7 @@ test("رزرو موفق لینک پرداخت را به‌صورت JSON برمی
   assert.equal(body.success, true);
   assert.equal(body.data.paymentUrl, "https://sandbox.zarinpal.com/pg/StartPay/A000");
   assert.equal(body.data.authority, "A000000000000000000000000000000000");
-  // ۲ صندلی × ۸۵۰٬۰۰۰ تومان
+  // 2 seats x 850,000 tomans
   assert.equal(body.data.totalAmount, 1700000);
 
   assert.ok(createdReservation, "رزرو باید ساخته می‌شد");
@@ -169,14 +170,14 @@ test("رزرو موفق لینک پرداخت را به‌صورت JSON برمی
   assert.equal(createdReservation.expiresAt instanceof Date, true);
 });
 
-// ---------- باگ بحرانی: پاسخ داخل تراکنش ----------
+// ---------- Critical bug: response sent inside the transaction ----------
 
 test("فراخوانی درگاه بیرون از تراکنش است؛ اجرای دوباره تابع، دوباره پاسخ نمی‌دهد", async (t) => {
   const server = await startServer();
   t.after(() => stopServer(server));
 
-  // درایور ممکن است تابع تراکنش را دوباره اجرا کند. اگر پاسخ داخل تراکنش
-  // ارسال می‌شد (کد قدیمی)، اجرای دوم باعث ERR_HTTP_HEADERS_SENT می‌شد.
+  // The driver may re-run the transaction function. If the response were sent
+  // inside it (the old code), the second run caused ERR_HTTP_HEADERS_SENT.
   const getInvocations = mockSession(t, { retryCount: 1 });
 
   const trip = fakeTrip();
@@ -201,13 +202,14 @@ test("فراخوانی درگاه بیرون از تراکنش است؛ اجرا
 
   assert.equal(res.status, 200);
   assert.equal(body.success, true);
-  // این دو assert با هم ثابت می‌کنند تست بی‌جهت سبز نشده:
-  // تابع تراکنش واقعاً دو بار اجرا شده، ولی پاسخ و فراخوانی درگاه یکی است.
+  // Together these two asserts prove the test is not vacuously green:
+  // the transaction function really ran twice, yet there is one response and one
+  // gateway call.
   assert.equal(getInvocations(), 2, "تابع تراکنش باید دو بار اجرا می‌شد");
   assert.equal(paymentCalls, 1, "درگاه باید دقیقاً یک‌بار صدا زده شود");
 });
 
-// ---------- خطاها ----------
+// ---------- Errors ----------
 
 test("سفر پیدا‌نشده با 404 رد می‌شود", async (t) => {
   const server = await startServer();
@@ -259,7 +261,7 @@ test("صندلی رزرو‌شده با 409 رد می‌شود و تراکنش �
     Promise.resolve([{ ...docs[0], _id: "res-3", async save() { return this; } }]),
   );
 
-  // findOneAndUpdate null یعنی صندلی دیگر available نبوده
+  // findOneAndUpdate returning null means the seat was no longer available
   t.mock.method(Trip, "findOneAndUpdate", () => Promise.resolve(null));
 
   let paymentCalled = false;
@@ -288,7 +290,7 @@ test("خطای درگاه: 502 با آزادسازی صندلی‌ها و لغو
   );
   t.mock.method(Trip, "findOneAndUpdate", () => Promise.resolve(trip));
 
-  // درگاه status ناموفق می‌دهد
+  // The gateway returns an unsuccessful status
   t.mock.method(zarinpal, "PaymentRequest", () =>
     Promise.resolve({ status: -1, authority: "", url: "" }),
   );
@@ -347,7 +349,7 @@ test("قطعی شبکه درگاه هم 502 می‌دهد و صندلی‌ها �
   assert.equal(seatsReleased, true);
 });
 
-// ---------- پاک‌سازی ورودی ----------
+// ---------- Input sanitisation ----------
 
 test("فیلدهای اضافی مسافر ذخیره نمی‌شوند (mass assignment)", async (t) => {
   const server = await startServer();

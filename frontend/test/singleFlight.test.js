@@ -7,7 +7,7 @@ test("دو فراخوانی هم‌زمان با کلید یکسان، تابع 
   const run = createSingleFlight();
   let calls = 0;
 
-  // شبیه‌سازی StrictMode ری‌اکت: دو افکت پشت‌سرهم، هر دو همان یک کلید
+  // Simulating React StrictMode: two effects back to back, both with the same key
   const [a, b] = await Promise.all([
     run("AUTH-1|OK", async () => {
       calls += 1;
@@ -49,7 +49,7 @@ test("پس از پایان کار، کلید آزاد می‌شود تا تلا�
   assert.equal(await run("k", fn), 1);
   assert.equal(run.size(), 0, "کلید باید پس از settle پاک شود");
 
-  // دکمه «تلاش دوباره» در صفحه نتیجه پرداخت به همین رفتار نیاز دارد
+  // The "retry" button on the payment result page depends on this behaviour
   assert.equal(await run("k", fn), 2);
   assert.equal(calls, 2);
 });
@@ -86,7 +86,7 @@ test("خطا به هر دو فراخوانی هم‌زمان می‌رسد و ک
   assert.equal(results[0].reason.status, 503);
   assert.equal(run.size(), 0);
 
-  // پس از خطا، تلاش دوباره باید ممکن بماند
+  // After an error, a retry must still be possible
   await assert.rejects(run("k", fn), /درگاه در دسترس نیست/);
   assert.equal(calls, 2);
 });
