@@ -39,8 +39,8 @@ cd frontend && npm install && npm run dev    # port 5173
 ## Tests
 
 ```bash
-npm test                      # 89 backend tests
-cd frontend && npm test       # 36 frontend tests
+npm test                      # 90 backend tests
+cd frontend && npm test       # 42 frontend tests
 ```
 
 Tests are written with `node:test` and run **without MongoDB** (models are
@@ -48,13 +48,23 @@ mocked), so they work in any environment. Coverage includes Jalali date logic,
 validators, the auth middleware, admin route protection, the seat reservation
 flow and the payment verification flow.
 
-Two key tests directly guard the critical bugs that were fixed, and are written
-so that reintroducing the bug makes them fail:
+Key tests directly guard the critical bugs that were fixed, and are written so
+that reintroducing the bug makes them fail:
 
 - A failed gateway payment must not issue tickets (`test/checkPayment.test.js`)
 - The HTTP response is sent outside the transaction; the transaction function
   runs twice, yet the gateway must be called exactly once
   (`test/reservation.test.js`)
+- Re-verifying an already-confirmed reservation returns the receipt again and
+  issues no extra ticket, without calling the gateway a second time
+  (`test/checkPayment.test.js`)
+- A trip with issued tickets is not deleted unless `?force=true` is passed
+  (`test/adminTrips.test.js`)
+
+The frontend equivalents guard the receipt page: the refund hint must not appear
+for a user who cancelled at the gateway, and concurrent verification calls must
+collapse into a single request (`frontend/test/paymentResult.test.js`,
+`frontend/test/singleFlight.test.js`).
 
 ## Demo mode
 
@@ -102,7 +112,7 @@ receiving JSON.
 |---|---|---|---|
 | `GET` | `/trips?origin=&destination=&date=` | Search trips (Jalali date, e.g. `1404/09/08`) | — |
 | `POST` | `/trips?tripId=<id>` | Reserve seats and get the payment URL | — |
-| `GET` | `/trips/checkPayment?Authority=&Status=` | Verify payment and issue tickets | — |
+| `GET` | `/trips/checkPayment?Authority=&Status=` | Verify payment and issue tickets. Idempotent: repeating it for an already-confirmed reservation returns the same receipt (`200`, `alreadyConfirmed: true`) and issues no extra tickets | — |
 | `POST` | `/auth/login` | Admin login, returns a JWT | — |
 | `GET` | `/auth/me` | Validate the current token and return admin info | ✅ |
 | `GET` | `/admin/trips` | All trips with seat statistics | ✅ |

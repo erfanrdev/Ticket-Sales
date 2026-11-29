@@ -56,6 +56,34 @@ const wantsHtml = (req) => {
   return accept.includes("text/html") && !accept.includes("application/json");
 };
 
+// ساخت بدنه رسید از رزرو و سفر.
+// هم برای تأیید تازه و هم برای رزروی که پیش‌تر تأیید شده استفاده می‌شود تا
+// شکل پاسخ در دو مسیر یکسان بماند و فرانت بتواند رسید را کامل نشان دهد.
+// refId در تأیید تازه مستقیماً از پاسخ درگاه گرفته می‌شود (چون روی نمونه
+// بیرونی رزرو هنوز ننشسته است) و در حالت تکراری از مقدار ذخیره‌شده.
+const buildReceiptData = (reservation, trip, refId) => ({
+  reservationId: reservation._id,
+  refId:
+    refId !== undefined && refId !== null
+      ? refId
+      : reservation.refId ?? "",
+  buyerMobile: reservation.buyerMobile,
+  totalAmount: reservation.totalAmount,
+  seats: (reservation.seats || []).map((seat) => ({
+    seatNumber: seat.seatNumber,
+    passenger: seat.passenger,
+  })),
+  trip: trip
+    ? {
+        origin: trip.origin,
+        destination: trip.destination,
+        busNumber: trip.busNumber,
+        busType: trip.busType,
+        departureTimeShamsi: miladiToShamsi(trip.departureTime),
+      }
+    : null,
+});
+
 exports.getTrips = async (req, res) => {
   try {
     const { origin, destination, date } = req.query;
@@ -389,11 +417,30 @@ exports.checkPayment = async (req, res) => {
     }
 
     if (reservation.status !== "PENDING") {
+      // رزرو پیش‌تر تأیید و بلیط صادر شده است. این خطا نیست: کاربر ممکن است
+      // صفحه را رفرش کرده باشد، با دکمه برگشت از درگاه آمده باشد، یا فرانت
+      // (در حالت StrictMode ری‌اکت) این اندپوینت را دوبار صدا زده باشد.
+      // با برگرداندن همان رسید، این اندپوینت idempotent می‌شود و تکرار
+      // درخواست هیچ بلیط اضافه‌ای صادر نمی‌کند.
+      if (reservation.status === "CONFIRMED") {
+        const trip = await Trip.findById(reservation.trip);
+
+        return res.status(200).json({
+          success: true,
+          message: "بلیط شما پیش‌تر صادر شده است.",
+          data: {
+            ...buildReceiptData(reservation, trip),
+            status: reservation.status,
+            alreadyConfirmed: true,
+          },
+        });
+      }
+
       return res.status(409).json({
         success: false,
         message: `این رزرو در وضعیت "${reservation.status}" است.`,
-        // وضعیت در data هم برگردانده می‌شود تا فرانت بتواند رزروِ پیش‌تر
-        // تأییدشده (بلیط صادرشده) را از رزروِ لغو/منقضی‌شده تشخیص دهد
+        // وضعیت در data هم برگردانده می‌شود تا فرانت بتواند رزروِ لغو یا
+        // منقضی‌شده را از حالت موفق تشخیص دهد
         data: {
           reservationId: reservation._id,
           status: reservation.status,
@@ -517,25 +564,9 @@ exports.checkPayment = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "خرید بلیط با موفقیت انجام شد.",
-      data: {
-        reservationId: reservation._id,
-        refId: resultCheckPayment.refId,
-        buyerMobile: reservation.buyerMobile,
-        totalAmount: reservation.totalAmount,
-        seats: reservation.seats.map((seat) => ({
-          seatNumber: seat.seatNumber,
-          passenger: seat.passenger,
-        })),
-        // خلاصه سفر تا فرانت بتواند رسید را بدون درخواست اضافه نمایش دهد
-        trip: confirmedTrip
-          ? {
-              origin: confirmedTrip.origin,
-              destination: confirmedTrip.destination,
-              busNumber: confirmedTrip.busNumber,
-              departureTimeShamsi: miladiToShamsi(confirmedTrip.departureTime),
-            }
-          : null,
-      },
+      // خلاصه سفر تا فرانت بتواند رسید را بدون درخواست اضافه نمایش دهد؛
+      // همان سازنده‌ای که برای رزروِ پیش‌تر تأییدشده استفاده می‌شود
+      data: buildReceiptData(reservation, confirmedTrip, resultCheckPayment.refId),
     });
   } catch (err) {
     console.error(err);

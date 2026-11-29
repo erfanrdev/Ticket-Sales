@@ -141,6 +141,18 @@ export function resolvePaymentView({ authority, status, httpStatus, body } = {})
 
   if (httpStatus === 200) {
     const receipt = buildReceipt(body?.data);
+
+    // اگر همین رزرو پیش‌تر تأیید شده باشد (رفرش صفحه، دکمه برگشت، یا فراخوانی
+    // دوباره در حالت StrictMode)، بک‌اند همان رسید را idempotent برمی‌گرداند.
+    // عبارت «پیش‌تر صادر شده» برای کاربری که همین الان پرداخت کرده گیج‌کننده
+    // است، پس رسید با همان پیام استاندارد موفقیت نمایش داده می‌شود.
+    if (data.alreadyConfirmed) {
+      return make("success", {
+        receipt,
+        message: "خرید بلیط با موفقیت انجام شد.",
+      });
+    }
+
     return make("success", { receipt });
   }
 

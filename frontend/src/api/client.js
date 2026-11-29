@@ -1,5 +1,6 @@
 import { mockSearch, mockTrips, addMockTrip, removeMockTrip } from "./mockData";
 import { isDemoVerifiable } from "../utils/paymentResult";
+import { createSingleFlight } from "../utils/singleFlight";
 
 // آدرس پایه API؛ در dev از پروکسی Vite استفاده می‌شود (خالی = همان دامنه)
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
@@ -212,7 +213,18 @@ const buildDemoReceiptData = () => {
 };
 
 // GET /trips/checkPayment?Authority=...&Status=...
-export async function checkPayment(authority, status) {
+// تأیید پرداخت یک عملیات یک‌بارمصرف است (رزرو را CONFIRMED و بلیط صادر
+// می‌کند). StrictMode ری‌اکت ۱۸ افکت را دوبار اجرا می‌کند، پس بدون این محافظ
+// دو درخواست به سرور می‌رفت و دومی به‌جای رسید، «پیش‌تر صادر شده» می‌گرفت.
+const verifyPaymentOnce = createSingleFlight();
+
+export function checkPayment(authority, status) {
+  return verifyPaymentOnce(`${authority}|${status}`, () =>
+    runCheckPayment(authority, status),
+  );
+}
+
+async function runCheckPayment(authority, status) {
   try {
     const body = await request(
       `/trips/checkPayment${toQueryString({ Authority: authority, Status: status })}`,

@@ -67,6 +67,35 @@ test("پاسخ 200 رسید کامل با مسافران می‌سازد", () =>
   assert.equal(view.receipt.refId, "9876543210");
 });
 
+test("تأیید تکراری (200 + alreadyConfirmed) رسید را با پیام موفقیت نشان می‌دهد", () => {
+  // باگ گزارش‌شده: بلیط درست صادر شده بود ولی صفحه «بلیط شما پیش‌تر صادر شده
+  // است» را بدون رسید نشان می‌داد.
+  const view = resolvePaymentView({
+    authority: ok,
+    status: "OK",
+    httpStatus: 200,
+    body: {
+      success: true,
+      message: "بلیط شما پیش‌تر صادر شده است.",
+      data: { ...SUCCESS_BODY.data, alreadyConfirmed: true, status: "CONFIRMED" },
+    },
+  });
+
+  assert.equal(view.kind, "success");
+  assert.equal(view.tone, "success");
+  // رسید باید کامل نمایش داده شود
+  assert.ok(view.receipt, "رسید نباید خالی باشد");
+  assert.deepEqual(
+    view.receipt.seats.map((s) => s.seatNumber),
+    [5, 6],
+  );
+  assert.equal(view.receipt.refId, "9876543210");
+  // عبارت گیج‌کننده «پیش‌تر» به کاربری که همین الان پرداخت کرده نشان داده نمی‌شود
+  assert.doesNotMatch(view.message, /پیش‌تر/);
+  assert.equal(view.message, "خرید بلیط با موفقیت انجام شد.");
+  assert.equal(view.showRefundHint, false);
+});
+
 test("refId برابر صفر به رشته «0» تبدیل می‌شود نه رشته خالی", () => {
   const receipt = buildReceipt({
     ...SUCCESS_BODY.data,

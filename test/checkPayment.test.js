@@ -193,15 +193,76 @@ test("رزرو منقضی‌شده با 410 پاسخ می‌گیرد و بلیط
   assert.equal(ticketInserted, false);
 });
 
-test("رزرو قبلاً پرداخت‌شده با 409 پاسخ می‌گیرد (جلوگیری از پرداخت دوباره)", async (t) => {
+test("تأیید تکراری رزرو CONFIRMED همان رسید را برمی‌گرداند نه خطا (idempotent)", async (t) => {
   const server = await startServer();
   t.after(() => stopServer(server));
 
+  // باگ گزارش‌شده: فرانت در حالت StrictMode دو درخواست می‌فرستاد؛ اولی بلیط را
+  // صادر می‌کرد و دومی 409 می‌گرفت، پس کاربر به‌جای رسید، پیام «پیش‌تر صادر
+  // شده» را بدون هیچ رسیدی می‌دید.
   const confirmed = fakeReservation();
   confirmed.status = "CONFIRMED";
   confirmed.expiresAt = null;
+  confirmed.refId = "987654321";
 
   t.mock.method(Reservation, "findOne", () => Promise.resolve(confirmed));
+  t.mock.method(Trip, "findById", () =>
+    Promise.resolve({
+      origin: "تهران",
+      destination: "مشهد",
+      busNumber: "ایران‌پیما ۴۵",
+      busType: "VIP",
+      departureTime: new Date("2025-11-29T18:00:00.000Z"),
+    }),
+  );
+
+  let ticketInserted = false;
+  t.mock.method(Ticket, "insertMany", () => {
+    ticketInserted = true;
+    return Promise.resolve([]);
+  });
+
+  let gatewayCalled = false;
+  t.mock.method(zarinpal, "PaymentVerification", () => {
+    gatewayCalled = true;
+    return Promise.resolve({ status: 100 });
+  });
+
+  const res = await callCheckPayment(server);
+  const body = await res.json();
+
+  assert.equal(res.status, 200);
+  assert.equal(body.success, true);
+  assert.equal(body.data.alreadyConfirmed, true);
+
+  // نه بلیط دوباره صادر می‌شود و نه بی‌جهت به درگاه درخواست می‌رود
+  assert.equal(ticketInserted, false, "بلیط نباید دوباره صادر می‌شد");
+  assert.equal(gatewayCalled, false, "درگاه نباید دوبار صدا زده می‌شد");
+
+  // رسید باید کامل باشد تا صفحه همان رسید قبلی را نشان دهد
+  assert.equal(body.data.reservationId, "reservation-1");
+  assert.equal(body.data.refId, "987654321");
+  assert.equal(body.data.buyerMobile, "09121234567");
+  assert.equal(body.data.totalAmount, 2550000);
+  assert.deepEqual(
+    body.data.seats.map((s) => s.seatNumber),
+    [1, 2, 3],
+  );
+  assert.equal(body.data.seats[0].passenger.fullName, "الف");
+  assert.equal(body.data.trip.origin, "تهران");
+  assert.equal(body.data.trip.busType, "VIP");
+  assert.equal(body.data.trip.departureTimeShamsi, "1404/09/08 21:30:00");
+});
+
+test("رزرو لغوشده همچنان 409 می‌گیرد (حالت موفق نیست)", async (t) => {
+  const server = await startServer();
+  t.after(() => stopServer(server));
+
+  const cancelled = fakeReservation();
+  cancelled.status = "CANCELLED";
+  cancelled.expiresAt = null;
+
+  t.mock.method(Reservation, "findOne", () => Promise.resolve(cancelled));
 
   let ticketInserted = false;
   t.mock.method(Ticket, "insertMany", () => {
@@ -213,13 +274,12 @@ test("رزرو قبلاً پرداخت‌شده با 409 پاسخ می‌گیر�
   const body = await res.json();
 
   assert.equal(res.status, 409);
-  assert.match(body.message, /CONFIRMED/);
+  assert.equal(body.success, false);
+  assert.match(body.message, /CANCELLED/);
   assert.equal(ticketInserted, false);
 
-  // وضعیت باید در data هم برگردد تا فرانت بتواند «بلیط صادرشده» را از
-  // «رزرو لغوشده» تشخیص دهد و پیام درست نشان دهد
-  assert.equal(body.data.status, "CONFIRMED");
-  assert.equal(body.data.reservationId, "reservation-1");
+  // وضعیت در data برمی‌گردد تا فرانت پیام درست نشان دهد
+  assert.equal(body.data.status, "CANCELLED");
 });
 
 test("بدون Authority پاسخ 400 می‌گیرد", async (t) => {

@@ -30,8 +30,8 @@ For deployment, set `VITE_API_BASE_URL` to the backend address
 ## Tests
 
 ```bash
-npm test                    # from the repo root: 89 backend tests
-cd frontend && npm test     # 36 frontend tests
+npm test                    # from the repo root: 90 backend tests
+cd frontend && npm test     # 42 frontend tests
 ```
 
 Tests use `node:test` and add no new dependencies. The backend tests run without
@@ -139,13 +139,13 @@ covered by unit tests):
 | `Status !== OK` | Cancelled by the user at the gateway | no | no |
 | `402` | Payment rejected by the gateway | **yes** | no |
 | `404` | Reservation not found | no | no |
-| `409` + `CONFIRMED` | Ticket already issued earlier | no | no |
-| `409` + other status | Reservation already processed | no | no |
+| `200` + `alreadyConfirmed` | Repeat verification — the same receipt again | no | no |
+| `409` | Reservation cancelled or expired | no | no |
 | `410` | Payment window expired | **yes** | no |
 | `503` | Gateway unavailable | **yes** | **yes** |
 | `500` / unknown | Processing error | **yes** | **yes** |
 
-Two details worth noting:
+Three details worth noting:
 
 - The refund hint ("money is returned within 72 hours") is shown **only** when the
   user actually reached the gateway and money may have moved. Someone who cancelled
@@ -154,6 +154,13 @@ Two details worth noting:
 - A retry is offered only while the reservation is still `PENDING` (503/500).
   After a `402` the reservation is already `CANCELLED`, so retrying would be
   pointless and is not offered.
+- Verification is **idempotent**. Repeating the request for an already-confirmed
+  reservation returns the same receipt (`200` with `alreadyConfirmed: true`)
+  instead of an error, and issues no extra tickets. This matters because the page
+  can legitimately be requested more than once: a browser refresh, the back
+  button, or React 18 `StrictMode`, which deliberately runs effects twice in
+  development. The frontend additionally de-duplicates concurrent calls for the
+  same `Authority` (`src/utils/singleFlight.js`) so only one request is sent.
 
 The receipt lists the route, departure time, bus, each seat with its passenger
 (name, national code, gender), the total amount, the buyer's phone number and the

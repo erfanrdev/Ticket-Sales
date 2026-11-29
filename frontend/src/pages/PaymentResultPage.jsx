@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { checkPayment } from "../api/client";
-import { formatGender, formatId, formatPrice, toFaDigits } from "../utils/format";
+import {
+  formatGender,
+  formatId,
+  formatPrice,
+  splitShamsiDateTime,
+  toFaDigits,
+} from "../utils/format";
 import {
   isCancelledAtGateway,
   resolvePaymentView,
@@ -20,7 +26,10 @@ const REFUND_HINT =
 
 // رسید بلیط: مسیر، زمان حرکت، صندلی‌ها به‌همراه مشخصات هر مسافر، مبلغ و کد پیگیری
 function Receipt({ receipt }) {
-  const { date, time } = splitDeparture(receipt.departureTimeShamsi);
+  // از همان تابع مشترک و تست‌شده‌ی بقیه‌ی اپ استفاده می‌شود تا منطق تاریخ
+  // در دو جای مختلف واگرا نشود (جداکننده واقعی API اسلش است: 1404/09/08)
+  const { date, time } = splitShamsiDateTime(receipt.departureTimeShamsi);
+  const hasDeparture = Boolean(receipt.departureTimeShamsi);
 
   return (
     <div className="ticket-summary">
@@ -28,7 +37,7 @@ function Receipt({ receipt }) {
         {receipt.origin} <span className="arrow">←</span> {receipt.destination}
       </div>
 
-      {(date || time) && (
+      {hasDeparture && (
         <p className="ticket-line">
           🕒 حرکت:{" "}
           <strong dir="ltr">
@@ -95,14 +104,6 @@ function Receipt({ receipt }) {
       )}
     </div>
   );
-}
-
-// «1404-09-08 21:30:00» → تاریخ و ساعت جدا، تا اعداد فارسی و مرتب بمانند
-function splitDeparture(value) {
-  if (!value) return { date: "", time: "" };
-  const [rawDate, rawTime] = String(value).trim().split(/\s+/);
-  const time = rawTime ? rawTime.slice(0, 5) : "";
-  return { date: toFaDigits(rawDate || ""), time: toFaDigits(time) };
 }
 
 // این صفحه مقصد بازگشت از درگاه پرداخت (زرین‌پال) است.
