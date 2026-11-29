@@ -1,25 +1,11 @@
-import { useState } from "react";
-import { toJalaali } from "jalaali-js";
+import { useMemo, useState } from "react";
+import JalaliDatePicker from "./JalaliDatePicker";
 import { isValidShamsiDate } from "../utils/validation";
-
-// Today's Jalali date based on Iranian time - a static placeholder went stale
-const todayShamsi = () => {
-  const [gy, gm, gd] = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Tehran",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hourCycle: "h23",
-  })
-    .format(new Date())
-    .split(", ")[0]
-    .split("-")
-    .map(Number);
-
-  const j = toJalaali(gy, gm, gd);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${j.jy}/${pad(j.jm)}/${pad(j.jd)}`;
-};
+import {
+  formatJalaliDate,
+  shiftMonth,
+  todayInTehran,
+} from "../utils/jalaliCalendar";
 
 export default function SearchForm({ onSearch, loading }) {
   const [origin, setOrigin] = useState("");
@@ -28,13 +14,17 @@ export default function SearchForm({ onSearch, loading }) {
   const [error, setError] = useState("");
 
   // Not recomputed on every render; today's date is fixed for the whole session
-  const today = todayShamsi();
+  const today = useMemo(() => todayInTehran(), []);
+  // Departures are in the future, so the picker starts at today and reaches a
+  // year ahead; the field may stay empty to list every upcoming trip.
+  const maxDate = useMemo(() => formatJalaliDate(shiftMonth(today, 12)), [today]);
+  const minDate = useMemo(() => formatJalaliDate(today), [today]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     setError("");
     if (date && !isValidShamsiDate(date)) {
-      setError(`فرمت تاریخ شمسی باید مثل ${today} باشد.`);
+      setError(`فرمت تاریخ شمسی باید مثل ${minDate} باشد.`);
       return;
     }
     onSearch({ origin, destination, date });
@@ -61,23 +51,16 @@ export default function SearchForm({ onSearch, loading }) {
             onChange={(e) => setDestination(e.target.value)}
           />
         </label>
-        <label className="field">
-          <span>تاریخ حرکت (شمسی)</span>
-          <input
-            type="text"
-            dir="ltr"
-            placeholder={today}
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
-          <button
-            type="button"
-            className="link-btn"
-            onClick={() => setDate(today)}
-          >
-            امروز
-          </button>
-        </label>
+
+        <JalaliDatePicker
+          label="تاریخ حرکت (شمسی)"
+          value={date}
+          onChange={setDate}
+          min={minDate}
+          max={maxDate}
+          placeholder={minDate}
+        />
+
         <button type="submit" className="btn btn-primary search-btn" disabled={loading}>
           {loading ? "در حال جستجو..." : "🔍 جستجو"}
         </button>

@@ -40,7 +40,7 @@ cd frontend && npm install && npm run dev    # port 5173
 
 ```bash
 npm test                      # 90 backend tests
-cd frontend && npm test       # 42 frontend tests
+cd frontend && npm test       # 54 frontend tests
 ```
 
 Tests are written with `node:test` and run **without MongoDB** (models are

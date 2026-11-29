@@ -31,7 +31,7 @@ For deployment, set `VITE_API_BASE_URL` to the backend address
 
 ```bash
 npm test                    # from the repo root: 90 backend tests
-cd frontend && npm test     # 42 frontend tests
+cd frontend && npm test     # 54 frontend tests
 ```
 
 Tests use `node:test` and add no new dependencies. The backend tests run without
@@ -46,6 +46,35 @@ MongoDB (models are mocked), so `npm test` is always available.
 | `/payment-result` | Payment result and ticket receipt after returning from the Zarinpal gateway | Public |
 | `/login` | Admin login | Public |
 | `/admin` | Admin dashboard: statistics, trip list, add and delete trips | Authenticated admin only |
+
+## Jalali date picker
+
+Dates are chosen through a popup window (`src/components/JalaliDatePicker.jsx`)
+instead of being typed into a text field, so a user never has to remember the
+`1404/09/08` format. One control picks the year, the month and the day together:
+month and year selects, a Saturday-first day grid, arrows to move between months,
+and a clear button.
+
+| Where | Field | Allowed range |
+|---|---|---|
+| `/` trip search | departure date | today → 12 months ahead; may stay empty to list every upcoming trip |
+| `/trip/:tripId` passenger form | date of birth | `1300/01/01` → today |
+| `/admin` add-trip form | departure date | today → 60 months ahead (the time remains a separate field) |
+
+Days outside a range are rendered disabled and the month arrows stop at the
+bounds, so an impossible date cannot be produced. The value stays the same
+`jYYYY/jMM/jDD` string the app already used, so the API payloads, the backend
+validators and the existing tests were not touched.
+
+The calendar arithmetic lives in `src/utils/jalaliCalendar.js` — month lengths
+including the leap-year Esfand, Tehran-based "today", parsing, clamping when a
+31-day month shifts into a shorter one, and the day grid — and is covered by
+`test/jalaliCalendar.test.js`.
+
+The window behaves like a dialog: `role="dialog"` with `aria-modal`, Escape and a
+click on the backdrop close it, and the page behind cannot scroll while it is
+open. The overlay is listed in the print styles so a receipt never prints with
+the picker still open.
 
 ## Admin panel
 

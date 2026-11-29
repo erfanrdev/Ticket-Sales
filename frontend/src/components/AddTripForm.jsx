@@ -1,43 +1,26 @@
 import { useMemo, useState } from "react";
-import { jalaaliMonthLength, toJalaali } from "jalaali-js";
+import JalaliDatePicker from "./JalaliDatePicker";
 import { addTrip } from "../api/client";
-import { toFaDigits, toFaNumber } from "../utils/format";
+import {
+  formatJalaliDate,
+  nowInTehran,
+  shiftMonth,
+} from "../utils/jalaliCalendar";
 
-const MONTHS = [
-  "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
-  "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
-];
-
-const pad = (n) => String(n).padStart(2, "0");
-
-// "Now" based on the Iranian wall clock, not the admin's browser timezone.
-// Without this, adding a trip from outside Iran was shifted by the offset.
-const nowInTehran = () => {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Tehran",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  })
-    .format(new Date())
-    .split(", ");
-
-  const [gy, gm, gd] = parts[0].split("-").map(Number);
-  const j = toJalaali(gy, gm, gd);
-  return {
-    jy: j.jy,
-    jm: j.jm,
-    jd: j.jd,
-    time: (parts[1] || "00:00:00").slice(0, 5),
-  };
-};
+// A trip is created for a future departure, so the picker starts at today on the
+// Iranian wall clock and reaches five years ahead.
+const MAX_MONTHS_AHEAD = 60;
 
 export default function AddTripForm({ onAdded }) {
+  // "Now" on the Iranian wall clock, not the admin's browser timezone. Without
+  // this, adding a trip from outside Iran was shifted by the offset.
   const today = nowInTehran();
+
+  const minDate = useMemo(() => formatJalaliDate(today), [today]);
+  const maxDate = useMemo(
+    () => formatJalaliDate(shiftMonth(today, MAX_MONTHS_AHEAD)),
+    [today],
+  );
 
   const [form, setForm] = useState({
     origin: "",
@@ -46,9 +29,7 @@ export default function AddTripForm({ onAdded }) {
     busType: "VIP",
     price: "",
     totalSeats: "25",
-    year: String(today.jy),
-    month: String(today.jm),
-    day: String(today.jd),
+    date: minDate,
     time: "21:00",
   });
   const [error, setError] = useState("");
@@ -57,15 +38,7 @@ export default function AddTripForm({ onAdded }) {
 
   const set = (field) => (e) => {
     const value = e.target.value;
-    setForm((prev) => {
-      const next = { ...prev, [field]: value };
-      // When month/year changes, an invalid selected day moves to the last valid day
-      if (field === "month" || field === "year") {
-        const maxDay = jalaaliMonthLength(Number(next.year), Number(next.month));
-        if (Number(next.day) > maxDay) next.day = String(maxDay);
-      }
-      return next;
-    });
+    setForm((prev) => ({ ...prev, [field]: value }));
   };
 
   const handleSubmit = async (e) => {
@@ -87,13 +60,17 @@ export default function AddTripForm({ onAdded }) {
       setError("تعداد صندلی باید بین ۱ تا ۶۰ باشد.");
       return;
     }
+    if (!form.date) {
+      setError("تاریخ حرکت الزامی است.");
+      return;
+    }
 
     // The Iranian wall-clock time is sent to the server so the timezone conversion
     // happens on the backend and does not depend on the admin's browser location.
-    const departureShamsi = `${form.year}/${pad(Number(form.month))}/${pad(Number(form.day))} ${form.time}`;
+    const departureShamsi = `${form.date} ${form.time}`;
 
     const now = nowInTehran();
-    const nowStamp = `${now.jy}/${pad(now.jm)}/${pad(now.jd)} ${now.time}`;
+    const nowStamp = `${formatJalaliDate(now)} ${now.time}`;
 
     if (departureShamsi <= nowStamp) {
       setError("زمان حرکت نمی‌تواند در گذشته باشد (مبنای مقایسه: ساعت ایران).");
@@ -124,13 +101,6 @@ export default function AddTripForm({ onAdded }) {
       setSubmitting(false);
     }
   };
-
-  const years = Array.from({ length: 5 }, (_, i) => today.jy + i);
-  // Number of days based on the Jalali month (31, 30, or 29 for Esfand)
-  const days = useMemo(() => {
-    const len = jalaaliMonthLength(Number(form.year), Number(form.month));
-    return Array.from({ length: len }, (_, i) => i + 1);
-  }, [form.year, form.month]);
 
   return (
     <form onSubmit={handleSubmit} className="admin-form">
@@ -167,17 +137,21 @@ export default function AddTripForm({ onAdded }) {
       <fieldset className="field">
         <span>تاریخ و ساعت حرکت (شمسی)</span>
         <div className="datetime-row">
-          <select value={form.year} onChange={set("year")}>
-            {/* سال با toFaDigits تا جداکننده هزارگان نگیرد («۱٬۴۰۴» اشتباه است) */}
-            {years.map((y) => <option key={y} value={y}>{toFaDigits(y)}</option>)}
-          </select>
-          <select value={form.month} onChange={set("month")}>
-            {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-          </select>
-          <select value={form.day} onChange={set("day")}>
-            {days.map((d) => <option key={d} value={d}>{toFaNumber(d)}</option>)}
-          </select>
-          <input type="time" dir="ltr" value={form.time} onChange={set("time")} />
+          <JalaliDatePicker
+            value={form.date}
+            onChange={(next) => setForm((prev) => ({ ...prev, date: next }))}
+            min={minDate}
+            max={maxDate}
+            placeholder={minDate}
+            allowClear={false}
+          />
+          <input
+            type="time"
+            dir="ltr"
+            value={form.time}
+            onChange={set("time")}
+            aria-label="ساعت حرکت"
+          />
         </div>
       </fieldset>
 

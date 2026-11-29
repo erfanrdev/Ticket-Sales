@@ -80,7 +80,7 @@ a {
   letter-spacing: -0.02em;
 }
 
-/* ظرف نتایج جستجو در صفحه اصلی */
+/* Search results container on the home page */
 .results {
   margin-top: 24px;
 }
@@ -174,23 +174,6 @@ a {
 .field-error {
   color: var(--danger);
   font-size: 0.8rem;
-}
-
-/* دکمه متنی کوچک داخل فیلدها (مثلاً «امروز» در فیلد تاریخ) */
-.link-btn {
-  align-self: flex-start;
-  background: none;
-  border: none;
-  padding: 0;
-  font-family: inherit;
-  font-size: 0.8rem;
-  color: var(--primary);
-  cursor: pointer;
-  text-decoration: underline;
-}
-
-.link-btn:hover {
-  color: var(--primary-dark);
 }
 
 .form-error {
@@ -627,8 +610,8 @@ a {
   border-radius: 50%;
 }
 
-/* لحن هر حالت؛ پیش‌تر این کلاس‌ها در JSX استفاده می‌شدند ولی استایل نداشتند،
-   در نتیجه حالت موفق و ناموفق از نظر بصری یکسان بودند. */
+/* Tone per state; these classes were used in JSX but had no styles, so the
+   success and failure states looked identical. */
 .result-success {
   background: rgba(22, 163, 74, 0.12);
   box-shadow: 0 0 0 6px rgba(22, 163, 74, 0.06);
@@ -661,7 +644,7 @@ a {
   font-size: 1.05rem;
 }
 
-/* رسید بلیط در صفحه نتیجه پرداخت */
+/* Ticket receipt on the payment result page */
 .ticket-summary {
   width: 100%;
   max-width: 420px;
@@ -698,7 +681,7 @@ a {
   color: var(--text);
 }
 
-/* فهرست مسافران روی رسید: هر ردیف = یک صندلی + مشخصات مسافر */
+/* Passenger list on the receipt: one row = one seat plus passenger details */
 .ticket-passengers ul {
   list-style: none;
   margin: 6px 0 10px;
@@ -756,14 +739,18 @@ a {
   gap: 14px;
 }
 
+/* Two children now: the date picker window and the time input.
+   The child selectors keep these rules from reaching the selects rendered
+   inside the picker's popup. */
 .datetime-row {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1fr;
+  grid-template-columns: 2fr 1fr;
   gap: 8px;
+  align-items: start;
 }
 
-.datetime-row select,
-.datetime-row input {
+.datetime-row > select,
+.datetime-row > input {
   font-family: inherit;
   font-size: 1rem;
   padding: 10px;
@@ -980,8 +967,8 @@ fieldset.field {
   }
 }
 
-/* ---------- چاپ رسید ---------- */
-/* دکمه «چاپ رسید» باید خودِ رسید را چاپ کند، نه هدر و دکمه‌ها و بنر را */
+/* ---------- Printing the receipt ---------- */
+/* "Print receipt" must print the receipt itself, not the header, buttons or banner */
 @media print {
   body {
     background: #fff;
@@ -990,6 +977,7 @@ fieldset.field {
   .no-print,
   .site-header,
   .demo-banner,
+  .dp-overlay,
   .result-actions {
     display: none !important;
   }
@@ -1006,4 +994,209 @@ fieldset.field {
     max-width: 100%;
     break-inside: avoid;
   }
+}
+
+/* ---------- Jalali date picker ---------- */
+.date-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.dp-label {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+/* The trigger is styled like a text input so it sits naturally in the forms */
+.dp-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  font-family: inherit;
+  font-size: 1rem;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+  text-align: right;
+}
+
+.dp-trigger:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15);
+}
+
+.dp-trigger:disabled {
+  background: var(--bg);
+  cursor: not-allowed;
+}
+
+.dp-trigger-empty {
+  color: var(--muted);
+}
+
+.dp-trigger-icon {
+  font-size: 1rem;
+  opacity: 0.8;
+}
+
+.dp-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 60;
+}
+
+.dp-dialog {
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px;
+  width: 100%;
+  max-width: 340px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.dp-dialog:focus {
+  outline: none;
+}
+
+.dp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* RTL: the "next month" button sits on the left and points left */
+.dp-nav {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--primary);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.dp-nav:hover:not(:disabled) {
+  background: var(--bg);
+}
+
+.dp-nav:disabled {
+  color: var(--muted);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dp-selects {
+  display: flex;
+  gap: 6px;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.dp-selects select {
+  font-family: inherit;
+  font-size: 0.92rem;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.dp-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin-bottom: 4px;
+}
+
+.dp-weekdays span {
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 4px 0;
+}
+
+.dp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.dp-blank {
+  aspect-ratio: 1;
+}
+
+.dp-day {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.dp-day:hover:not(:disabled):not(.dp-day-selected) {
+  background: var(--bg);
+  border-color: var(--border);
+}
+
+.dp-day:disabled {
+  color: var(--muted);
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.dp-day-today {
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+.dp-day-selected {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
+}
+
+.dp-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.dp-footer .btn {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
+.dp-clear {
+  margin-right: auto;
 }
