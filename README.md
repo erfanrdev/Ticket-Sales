@@ -1,5 +1,11 @@
 # Ticketban — Bus Ticket Sales System
 
+
+
+![Ticket Sales](images/ticket.png)
+![seats](images/seats.png)
+![admin page](images/admin page.png)
+
 An Express + MongoDB backend with a React (Vite) frontend, covering the full
 ticket-purchase flow and an admin panel for managing trips, secured with JWT
 authentication. The user interface is Persian and right-to-left.
